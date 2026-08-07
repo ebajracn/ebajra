@@ -1,0 +1,5 @@
+{
+  "_comment": "Count of Theme Check warnings in UPSTREAM Dawn files. We do not fix these — patching upstream files for cosmetic reasons creates permanent merge conflicts. This number may go DOWN but never UP. If a pull raises it, look at the new warnings, then re-baseline deliberately with `node scripts/lint-green.mjs --update-baseline`.",
+  "upstreamWarnings": 8,
+  "checks": ["OrphanedSnippet", "UndefinedObject", "UnusedAssign", "VariableName"]
+}

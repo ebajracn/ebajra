@@ -1,4 +1,5 @@
 {
+  "plugins": ["@shopify/prettier-plugin-liquid"],
   "printWidth": 120,
   "singleQuote": true,
   "overrides": [
@@ -6,6 +7,13 @@
       "files": "*.liquid",
       "options": {
         "singleQuote": false
+      }
+    },
+    {
+      "comment": "Documentation QUOTES SOURCE. Reformatting a fenced code block rewrites the thing being cited, so a reader comparing the doc against the file finds two different texts and cannot tell which is real. It also happens not to be idempotent for embedded Liquid — prettier --write followed by prettier --check disagreed on docs/backend-contract.md, which would make lint:green permanently red. Code samples are preserved exactly as authored.",
+      "files": "*.md",
+      "options": {
+        "embeddedLanguageFormatting": "off"
       }
     }
   ]

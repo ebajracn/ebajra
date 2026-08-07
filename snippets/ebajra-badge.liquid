@@ -1,0 +1,163 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Badge primitive
+  ══════════════════════════════════════════════════════════════════════════
+
+  A small, non-interactive label attached to something else: "Sale",
+  "Sold out", "New", "Only 2 left".
+
+  COLOUR IS NEVER THE ONLY SIGNAL
+  -------------------------------
+  This is WCAG 1.4.1 (Use of Colour), and it is the single most common defect
+  in ecommerce badges. Around 4% of people cannot distinguish the red badge
+  from the green one; nobody can distinguish either when the page is printed,
+  screenshotted in greyscale, or viewed under a high-contrast OS theme that
+  flattens every custom colour to the same pair.
+
+  Three things enforce it here:
+
+    1. `label` is REQUIRED and always renders as visible TEXT. There is no
+       parameter that produces a coloured dot with no words. The meaning is
+       readable even with every colour stripped.
+    2. `--solid` and `--outline` differ in FILL AND BORDER — a shape
+       difference that survives greyscale — not in hue.
+    3. `icon` is available so a status can carry a glyph as a third,
+       redundant channel.
+
+  It is also enforced by the token layer: --ebajra-status resolves to the
+  colour scheme's own foreground, deliberately, rather than to a hardcoded
+  red or green. There is no "danger hue" available to lean on, so the copy has
+  to do the work. That is the intent.
+
+  A badge is STATIC CONTENT — a span, no role, not focusable, not clickable.
+  If the value changes live (stock counts, cart totals), the announcement is
+  the caller's job: put the badge inside the caller's own status live region.
+  Marking every badge as a live region would make a product grid announce a
+  dozen "Sale"s on load.
+
+  Presentation lives in the eBajra primitives stylesheet.
+
+  ══════════════════════════════════════════════════════════════════════════
+  PARAMETERS  — `render` is an isolated scope: the snippet sees ONLY these,
+  plus Shopify's global objects. No caller variable leaks in.
+
+  It is also FILTER-FREE. A render tag's arguments are scanned as `name:
+  <fragment>` pairs and a fragment stops at the first `|`, so a filter written
+  inline is silently dropped and the rest of the chain is misread as further
+  arguments; Shopify's own parser rejects the tag outright. Filter into a
+  variable with {%- assign -%} first, then pass the variable.
+  ══════════════════════════════════════════════════════════════════════════
+
+    label     string   REQUIRED. The visible text.
+                       Rendered AS-IS — the CALLER owns translation:
+                         {%- assign sold_out = 'products.product.sold_out' | t -%}
+                         {% render 'ebajra-badge', label: sold_out %}
+                       Escaped on output, so merchant data is safe to pass.
+                       Keep it to one or two words; a badge is a label, not a
+                       sentence, and it is capped to a single line.
+                       If blank, nothing renders (see FAIL LOUD below).
+
+    variant   string   solid | outline.    Default: outline.
+                       `outline` is the default on purpose: it is the quieter
+                       of the two, and a grid where every card shouts has no
+                       emphasis left to spend. Reserve `solid` for the one
+                       fact that should win the eye.
+
+    size      string   sm | md.            Default: md.
+                       `md` emits no modifier — it is the base. `sm` exists
+                       for badges overlaid on media, where the badge must not
+                       out-weigh the image.
+
+    icon      string   Optional. Name of an SVG asset, with or without the
+                       extension ("icon-discount" or "icon-discount.svg").
+                       Rendered BEFORE the label and marked aria-hidden — the
+                       label already carries the meaning, so announcing the
+                       glyph too would duplicate it.
+
+    id        string   Element id.
+    class     string   Extra class names, appended verbatim.
+    data      string   ⚠ Raw attribute markup, injected UNESCAPED, for
+                       example a data-badge-kind pair. AUTHOR-WRITTEN
+                       LITERALS ONLY. Never interpolate customer, metafield,
+                       or URL-parameter content — that is an XSS hole. Add a
+                       named parameter instead.
+
+  ══════════════════════════════════════════════════════════════════════════
+  FAIL LOUD
+  ══════════════════════════════════════════════════════════════════════════
+  A blank `label` renders an HTML comment and no element. A wordless badge is
+  a coloured rectangle that means nothing to a screen reader and nothing to a
+  colour-blind customer, so it is refused rather than shipped. The comment
+  names the file and the fix, and an empty gap in the layout is noticed on the
+  first page load.
+
+  ══════════════════════════════════════════════════════════════════════════
+  USAGE
+
+    {%- assign on_sale = 'products.product.on_sale' | t -%}
+    {% render 'ebajra-badge', label: on_sale, variant: 'solid' %}
+
+    {%- assign sold_out = 'products.product.sold_out' | t -%}
+    {% render 'ebajra-badge', label: sold_out, icon: 'icon-error', size: 'sm' %}
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- liquid
+  assign ebajra_label = label | default: '' | strip
+  assign ebajra_variant = variant | default: 'outline'
+  assign ebajra_size = size | default: 'md'
+
+  # Validate against an allow-list rather than trusting the caller. A typo
+  # would otherwise emit a modifier class that no stylesheet defines, and the
+  # badge would render unstyled with no error anywhere.
+  assign ebajra_allowed_variants = 'solid,outline' | split: ','
+  unless ebajra_allowed_variants contains ebajra_variant
+    assign ebajra_variant = 'outline'
+  endunless
+
+  assign ebajra_allowed_sizes = 'sm,md' | split: ','
+  unless ebajra_allowed_sizes contains ebajra_size
+    assign ebajra_size = 'md'
+  endunless
+
+  # Shopify's parser requires a quoted literal for a render tag's snippet
+  # name and rejects a variable there, so icons resolve as SVG ASSETS through
+  # `inline_asset_content` — Dawn's own mechanism, which does accept a
+  # variable (see snippets/icon-accordion.liquid). `handleize` strips slashes
+  # and dots, so a caller cannot walk out of the assets directory, and
+  # re-appending the extension means only vector assets can ever be inlined.
+  assign ebajra_icon_file = ''
+  if icon != blank
+    assign ebajra_icon_file = icon | remove_last: '.svg' | handleize | append: '.svg'
+  endif
+
+  assign ebajra_classes = 'ebajra-badge'
+  assign ebajra_classes = ebajra_classes | append: ' ebajra-badge--' | append: ebajra_variant
+  unless ebajra_size == 'md'
+    assign ebajra_classes = ebajra_classes | append: ' ebajra-badge--' | append: ebajra_size
+  endunless
+  if class != blank
+    assign ebajra_classes = ebajra_classes | append: ' ' | append: class
+  endif
+-%}
+
+{%- if ebajra_label == blank -%}
+  <!--
+    ebajra-badge: NOT RENDERED. The required `label` parameter was blank. A badge with no text is a coloured rectangle
+    that conveys nothing to a screen reader and nothing to a colour-blind customer, so it is refused rather than
+    shipped. Pass label: with the words the badge is meant to say.
+  -->
+{%- else -%}
+  <span
+    {% if id != blank %}
+      id="{{ id | escape }}"
+    {% endif %}
+    class="{{ ebajra_classes | escape }}"
+    {{ data }}
+  >
+    {%- if ebajra_icon_file != blank -%}
+      <span class="ebajra-badge__icon" aria-hidden="true">{{- ebajra_icon_file | inline_asset_content -}}</span>
+    {%- endif -%}
+    <span class="ebajra-badge__label">{{ ebajra_label | escape_once }}</span>
+  </span>
+{%- endif -%}

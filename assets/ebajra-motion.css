@@ -1,0 +1,130 @@
+/**
+ * eBajra — motion layer styles.
+ *
+ * Companion to assets/ebajra-motion.js. Read that file's header first; the two
+ * are a single mechanism split across languages.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * THE FAILSAFE — why every rule below is gated on `html.ebajra-motion`
+ * ══════════════════════════════════════════════════════════════════════════
+ * Entrance animations need their targets to start invisible. The naive way to
+ * do that is `[data-ebajra-reveal] { opacity: 0 }` in a stylesheet — and that
+ * is a content-disappearing bug waiting to happen. If the JS 404s, is blocked
+ * by an extension, throws on an old browser, or simply never runs, the page
+ * renders permanently blank while the HTML sits there perfectly intact.
+ *
+ * On a storefront that is lost revenue, and it fails silently — the merchant
+ * sees a working site on their machine.
+ *
+ * So the hidden state is gated behind a class that only JavaScript can add,
+ * and which a watchdog removes if initialisation does not complete. CSS alone
+ * can never hide content here. See the inline bootstrap in layout/theme.liquid.
+ */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   REVEAL — initial states
+   ══════════════════════════════════════════════════════════════════════════
+   Transform distances are deliberately SMALL (2.4rem = 24px). Large travel
+   reads as a slideshow; small travel reads as the page settling. Rolex-tier
+   motion is restrained — the eye should register arrival, not journey. */
+html.ebajra-motion [data-ebajra-reveal] {
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+html.ebajra-motion [data-ebajra-reveal='up'] {
+  transform: translate3d(0, var(--ebajra-reveal-distance, 2.4rem), 0);
+}
+
+html.ebajra-motion [data-ebajra-reveal='down'] {
+  transform: translate3d(0, calc(var(--ebajra-reveal-distance, 2.4rem) * -1), 0);
+}
+
+/* Horizontal reveals use LOGICAL direction so they mirror correctly in RTL
+   locales. Shopify serves the store's locales, and a "slide in from the left"
+   that ignores direction reads backwards in Arabic or Hebrew. */
+html.ebajra-motion [data-ebajra-reveal='left'] {
+  transform: translate3d(calc(var(--ebajra-reveal-distance, 2.4rem) * -1), 0, 0);
+}
+
+html.ebajra-motion [data-ebajra-reveal='right'] {
+  transform: translate3d(var(--ebajra-reveal-distance, 2.4rem), 0, 0);
+}
+
+html[dir='rtl'].ebajra-motion [data-ebajra-reveal='left'] {
+  transform: translate3d(var(--ebajra-reveal-distance, 2.4rem), 0, 0);
+}
+
+html[dir='rtl'].ebajra-motion [data-ebajra-reveal='right'] {
+  transform: translate3d(calc(var(--ebajra-reveal-distance, 2.4rem) * -1), 0, 0);
+}
+
+html.ebajra-motion [data-ebajra-reveal='scale'] {
+  transform: scale(var(--ebajra-reveal-scale, 0.96));
+}
+
+html.ebajra-motion [data-ebajra-reveal='fade'] {
+  transform: none;
+}
+
+/* Once revealed, drop the compositor hint. Leaving will-change on permanently
+   pins a GPU layer per element; on a long collection page that is hundreds of
+   layers and it degrades scrolling — the exact thing this layer exists to
+   make smooth. */
+html.ebajra-motion [data-ebajra-reveal][data-ebajra-revealed] {
+  will-change: auto;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   LENIS — smooth scroll
+   ══════════════════════════════════════════════════════════════════════════
+   Lenis drives scrolling from rAF, so the real scroll position must be free to
+   move while the visual position is interpolated. These rules are Lenis's
+   required host styles, inlined here rather than pulled from its package CSS
+   so the theme has one fewer asset request. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   REDUCED MOTION — the override that must win
+   ══════════════════════════════════════════════════════════════════════════
+   `prefers-reduced-motion: reduce` is not a preference for *less* animation;
+   for users with vestibular disorders it is a request to avoid motion that can
+   cause genuine nausea. Large-travel and parallax effects are the worst
+   offenders, which is most of what this file does.
+
+   So under this query everything is forced to its final state immediately:
+   full opacity, no transform, no transition. The JS makes the same decision
+   independently (it never starts Lenis and never animates), but this rule is
+   the belt to that braces — if the class is somehow present, content is still
+   visible and still.
+
+   !important is justified here: this must beat the inline styles the animation
+   library writes onto elements. */
+@media (prefers-reduced-motion: reduce) {
+  html.ebajra-motion [data-ebajra-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+    will-change: auto !important;
+  }
+}

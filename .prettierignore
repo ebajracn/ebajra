@@ -1,0 +1,68 @@
+# ══════════════════════════════════════════════════════════════════════════
+# Prettier scope: eBajra-authored files ONLY.
+# ══════════════════════════════════════════════════════════════════════════
+#
+# This repo is a fork of Shopify's Dawn theme and we intend to keep pulling
+# upstream (`git pull upstream main`). Dawn is NOT shipped prettier-formatted —
+# its CI (.github/workflows/ci.yml) runs Theme Check and Lighthouse, not
+# Prettier — so running `prettier --write` across the repo reformats ~235
+# upstream files.
+#
+# That trade is strictly bad: it buys cosmetic consistency in files we do not
+# own, and pays for it with a merge conflict in every one of them, forever, on
+# every future Dawn upgrade.
+#
+# So the rule matches the one used by `follow:audit` (Tier 1 vs Tier 2) and by
+# `lint:green` (our warnings vs the upstream ratchet): OUR code is held to the
+# standard, upstream code is left exactly as Shopify wrote it.
+#
+# The pattern below ignores the upstream directories wholesale, then
+# re-includes only the files we author. When you add an eBajra file outside the
+# `ebajra-` naming convention, add a negation for it here or it will silently
+# stop being formatted.
+
+# ── Upstream Dawn: assets, sections, snippets ─────────────────────────────
+assets/*
+!assets/ebajra-*.css
+!assets/ebajra-*.js
+
+sections/*
+!sections/ebajra-*.liquid
+
+snippets/*
+!snippets/ebajra-*.liquid
+
+# ── Upstream Dawn: templates ──────────────────────────────────────────────
+templates/*
+templates/customers/
+!templates/page.styleguide.json
+
+# ── Upstream Dawn: layout ─────────────────────────────────────────────────
+# layout/theme.liquid IS edited by us (the token layer and motion bootstrap are
+# injected there), but the file is upstream-owned and 99% upstream content.
+# Formatting it would rewrite all of Dawn's markup for the sake of our ~40
+# lines. Theme Check still validates it, and follow:audit still applies Tier 2
+# rules to it via OWNED_FILES.
+layout/
+
+# ── Upstream Dawn documentation ───────────────────────────────────────────
+# Shopify's own files. Ours are CLAUDE.md and docs/.
+README.md
+LICENSE.md
+release-notes.md
+.github/
+
+# ── Shopify-managed state ─────────────────────────────────────────────────
+# Written by the Theme Editor and the CLI, not by developers.
+locales/
+config/settings_data.json
+
+# ── Generated / vendored ──────────────────────────────────────────────────
+# assets/vendor-motion-lenis.min.js is already covered by `assets/*` above.
+node_modules/
+.shopify/
+playwright-report/
+test-results/
+blob-report/
+package-lock.json
+*.zip

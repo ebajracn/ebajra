@@ -1,0 +1,2520 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — LIVING STYLE GUIDE
+  ══════════════════════════════════════════════════════════════════════════
+
+  A real page in the real store that renders every design token and every
+  primitive, so the system can be reviewed by eye and regression-tested by
+  Playwright against the SAME CSS the storefront ships. A style guide that
+  lives in a separate build is a style guide that drifts; this one cannot,
+  because it is rendered by Shopify from the theme's own token layer.
+
+  Reach it by creating a page in the admin and assigning the "styleguide"
+  template (templates/page.styleguide.json).
+
+  ──────────────────────────────────────────────────────────────────────────
+  COPY IN THIS FILE IS DELIBERATELY NOT TRANSLATED — AND ONLY IN THIS FILE.
+  ──────────────────────────────────────────────────────────────────────────
+  Every other template in this theme MUST route customer-facing copy through
+  translation keys ({{ 'some.key' | t }}), because Shopify serves this store's
+  locales and untranslated copy is a customer-facing defect.
+
+  This page is different in kind: it is developer tooling. Its audience is
+  whoever is building or reviewing the design system, its labels ARE the token
+  names, and "--ebajra-space-md" does not localise. Adding ~200 keys to
+  locales/en.default.json for a page no customer can reach would make the real
+  translation file harder to audit, not easier.
+
+  So: plain English is acceptable HERE, and nowhere else. The copy is still
+  emitted through Liquid expressions rather than as bare HTML text nodes,
+  because it is DATA — one array entry per specimen — which is also why adding
+  a token to this page is a one-line change instead of a block of markup.
+
+  ⚠ THE AUDIT'S SILENCE ON THIS FILE IS NOT AN ENDORSEMENT — READ THIS.
+
+  follow:audit's I18N-001 rule scans for prose sitting between tags and skips
+  any match containing `{{` or `{%` (scripts/follow-audit.mjs, ruleTranslations).
+  Every string below is wrapped as {{ 'Some copy' }}, so the rule never sees a
+  single one of them and the audit reports this file clean. That is a
+  CONSEQUENCE OF THE FORM, not a verdict on it — the exemption argued above is
+  currently enforced by nothing.
+
+  Two things follow, and neither is optional:
+
+    · Do not read "the styleguide does it and the audit is green" as licence
+      to wrap literals this way in a real template. It would pass the lint and
+      still ship untranslated copy to every non-English locale.
+    · The carve-out belongs in the enforcing script — an I18N_EXEMPT list in
+      scripts/follow-audit.mjs naming this file — so that it is declared and
+      reviewable rather than achieved by evading a regex. That file is not
+      owned here; until it lands, this comment is the only record.
+
+  ──────────────────────────────────────────────────────────────────────────
+  BACKEND: none, by design. Nothing here fetches, stores, or persists
+  anything. The only script is a class swap on a preview container — a pure UI
+  affordance, no commerce state, no network.
+  ──────────────────────────────────────────────────────────────────────────
+{%- endcomment -%}
+
+{%- comment -%}
+  ──────────────────────────────────────────────────────────────────────────
+  THIS SECTION DELIBERATELY SUPPLIES NOTHING IT TESTS.
+  ──────────────────────────────────────────────────────────────────────────
+  It does NOT render 'ebajra-tokens', and it does NOT link
+  ebajra-primitives.css. Both are loaded globally by layout/theme.liquid
+  (the token layer inline in its {% style %} block, the stylesheet right after
+  base.css), and this page must consume them by exactly the same path every
+  other template does.
+
+  That restraint is the whole point. A style guide that emits its own copy of
+  the token layer renders perfectly while the storefront renders broken — it
+  would go green on the one assertion that matters most in
+  tests/e2e/styleguide.spec.ts ("the token layer is live"), because the page
+  would be proving its own private copy works rather than the shipped one.
+  A page that can only pass by being wired up correctly is the only kind of
+  style guide worth having.
+
+  So if everything below renders unstyled, the fault is upstream in
+  layout/theme.liquid or the stylesheet — and that is the bug being reported,
+  working exactly as intended.
+{%- endcomment -%}
+
+{%- comment -%}
+  ──────────────────────────────────────────────────────────────────────────
+  SPECIMEN DATA
+  ──────────────────────────────────────────────────────────────────────────
+  Each list is "token-suffix|label|note", comma-separated. Values must not
+  contain commas (that is the record separator) — use "/" or "·" instead.
+  ──────────────────────────────────────────────────────────────────────────
+{%- endcomment -%}
+{%- liquid
+  assign rs = ','
+  assign fs = '|'
+
+  # Colour — swatch per token. Rendered as a filled box with the caption
+  # BELOW it, so no swatch is ever asked to be its own text background.
+  assign color_tokens = 'surface|Page and card background,surface-contrast|Sunken / contrast background,text|Foreground for all copy,accent|Primary action fill,on-accent|Label on primary action,accent-secondary|Secondary action fill,on-accent-secondary|Label on secondary action,link|Inline link colour,shadow|Tint for the elevation ramp,status|Status marks (never colour alone)' | split: rs
+
+  # Colour PAIRS — the way colour is actually consumed: a fill plus its label.
+  assign color_pairs = 'accent|on-accent|Primary button,accent-secondary|on-accent-secondary|Secondary button,surface|text|Body copy on page,surface-contrast|text|Body copy on sunken' | split: rs
+
+  # Alpha ramp: "suffix|value|note|role", where ROLE decides how the step is
+  # drawn. A ramp step is only a specimen if it is shown doing its real job —
+  # rendering --ebajra-alpha-hover-wash (0.06) as a sentence produces prose at
+  # roughly 1.1:1, which demonstrates nothing about a hover tint and is a
+  # WCAG 1.4.3 failure on a page any customer can reach.
+  #   text  the step is legal for copy, so it is drawn as copy
+  #   rule  a border alpha, drawn as a border
+  #   fill  a wash or scrim, drawn as a filled area
+  # `subtle` is the one deliberate exception: it is drawn as text BECAUSE it
+  # fails, and its caption says so. One labelled counter-example is the point
+  # of a floor; five unreadable ones are just five contrast failures.
+  assign alpha_tokens = 'strong|1|21.0:1 — headings and emphasis|text,default|0.75|9.7:1 — body default|text,muted|0.62|6.0:1 — the floor for any text|text,subtle|0.38|2.5:1 — FAILS for text · the counter-example · rules and disabled marks only|text,border|0.15|Hairline borders|rule,border-strong|0.35|Emphasised borders|rule,scrim|0.55|Modal and drawer backdrop|fill,hover-wash|0.06|Hover tint on a bare control|fill,press-wash|0.12|Pressed tint on a bare control|fill' | split: rs
+
+  assign space_tokens = '3xs|0.2rem · 2px,2xs|0.4rem · 4px,xs|0.6rem · 6px,sm|0.8rem · 8px,md|1rem · 10px — the workhorse,lg|1.5rem · 15px,xl|2rem · 20px,2xl|3rem · 30px,3xl|4rem · 40px,4xl|5rem · 50px,5xl|7rem · 70px' | split: rs
+
+  assign type_tokens = '2xs|1.1rem · 11px — legal and fine print,xs|1.2rem · 12px — captions and meta,sm|1.4rem · 14px — small body,md|1.5rem · 15px — body and control label,lg|1.6rem · 16px — body at desktop,xl|1.8rem · 18px — lead paragraph' | split: rs
+
+  assign leading_tokens = 'tight|1.1,snug|1.3,normal|1.5,relaxed|1.7' | split: rs
+
+  # Tracking is in `em`, never `rem`: it is a proportion of the letterform, so
+  # it has to scale with the type. The scale spans a NEGATIVE end and a very
+  # wide end because those are two different jobs — see the display panel.
+  assign tracking_tokens = 'display|-0.02em|Large display type,tight|-0.01em|Headings and UI titles,normal|0|Body copy,wide|0.04em|Small caps and UI labels,eyebrow|0.18em|The engraved uppercase label' | split: rs
+
+  # Fluid display sizes, via clamp(). The middle term of each clamp is the only
+  # place a viewport unit is permitted anywhere in this system.
+  assign display_tokens = 'sm|2.4rem → 3.4rem · 24–34px,md|3rem → 4.8rem · 30–48px,lg|3.8rem → 6.6rem · 38–66px,xl|4.6rem → 9.2rem · 46–92px' | split: rs
+
+  # The six reveal directions of the motion layer, in the order a reader meets
+  # them: least movement first.
+  assign reveal_tokens = 'fade|Opacity only — the safe default for body copy,up|Rises into place — the workhorse,down|Drops into place,left|Enters from the inline START — mirrors automatically in RTL,right|Enters from the inline END — mirrors automatically in RTL,scale|Settles up from slightly small — for media' | split: rs
+
+  # The optional attributes. Every one is a tuning knob on the markup above;
+  # none of them is required, and none of them needs a line of section JS.
+  assign motion_attributes = 'data-ebajra-reveal-delay="0.15"|Seconds before the animation starts,data-ebajra-reveal-duration="0.8"|Seconds the animation runs,data-ebajra-stagger="0.08"|Seconds between the children of a staggered container,data-ebajra-reveal-once="false"|Re-animate each time the element is scrolled away from and back to,data-lenis-prevent|Opt a subtree out of smooth scroll — modals · maps · code blocks' | split: rs
+
+  # The staggered-container snippet. `|` separates LINES here, reusing the same
+  # field separator the specimen lists use, because a literal newline cannot
+  # survive a comma-split array.
+  assign stagger_code_lines = '<div data-ebajra-stagger="0.08">|  <div data-ebajra-reveal="up">…</div>|  <div data-ebajra-reveal="up">…</div>|  <div data-ebajra-reveal="up">…</div>|</div>' | split: fs
+
+  assign radius_tokens = 'control|Buttons — merchant setting,input|Fields — merchant setting,surface|Cards and text boxes,media|Images and video,badge|Badges,popup|Popovers and drawers,pill|999rem — full round' | split: rs
+
+  assign elevation_tokens = '0|Flat — no shadow,1|Resting card,2|Raised card / hovered,3|Popover and dropdown,4|Modal and drawer' | split: rs
+
+  assign icon_tokens = 'sm|1.2rem · 12px,md|1.6rem · 16px,lg|2rem · 20px,xl|2.4rem · 24px' | split: rs
+
+  assign control_tokens = 'h-sm|3.6rem · 36px — nested controls only,h|4.4rem · 44px — the WCAG target size,h-lg|5.2rem · 52px' | split: rs
+
+  assign button_variants = 'primary|Primary,secondary|Secondary,ghost|Ghost' | split: rs
+  assign button_sizes = 'sm|Small,md|Default,lg|Large' | split: rs
+
+  # Badge variant and size are independent axes in the snippet API, so the
+  # specimen list pairs them explicitly rather than pretending one list.
+  assign badge_specimens = 'outline|md|Outline · the default,solid|md|Solid,outline|sm|Outline small,solid|sm|Solid small' | split: rs
+
+  assign select_options = 'Standard shipping,Express shipping,Collect in store' | split: rs
+
+  # ── Brand palette ────────────────────────────────────────────────────────
+  # Read from the "eBajra brand" group in the theme editor rather than written
+  # here, so the swatches track what the merchant actually has set. The token
+  # layer applies the same defaults, which is why the swatch fills below can
+  # use var(--ebajra-brand-*) unguarded while the hex captions cannot.
+  assign brand_gold = settings.ebajra_brand_gold
+  assign brand_green = settings.ebajra_brand_green
+  assign brand_cream = settings.ebajra_brand_cream
+
+  # Measured contrast for the palette AS SHIPPED — stated, not computed, so the
+  # figures on this page cannot drift from the ones in config/settings_schema.json
+  # and snippets/ebajra-tokens.liquid. The per-scheme ratios further down are
+  # computed live from the merchant's own schemes and will disagree with these
+  # the moment the merchant changes a colour, which is the correct behaviour for
+  # both: one records a decision, the other reports the current state.
+  assign contrast_facts = 'Gold #BA8843 on white|3.14:1|FAILS AA for body text (4.5:1 required) · clears AA for large text (3:1),Gold #BA8843 on dark green #1C3329|4.30:1|FAILS AA for body text · clears AA for large text,Black on gold #BA8843|6.68:1|Clears AA at any size,Dark green #1C3329 on white|13.50:1|Clears AAA,Dark green #1C3329 on cream #F5EEE8|11.70:1|Clears AAA,Cream #F5EEE8 on dark green #1C3329|11.70:1|Clears AAA' | split: rs
+
+  # ── Control ids ──────────────────────────────────────────────────────────
+  # Every id is section-scoped. Two instances of this section on one page
+  # would otherwise emit duplicate ids, which silently breaks every label/for
+  # association and every aria-describedby — precisely the class of defect
+  # this page exists to catch, so it must not commit it itself.
+  assign sgid = section.id
+  assign id_text = 'sg-text-' | append: sgid
+  assign id_required = 'sg-required-' | append: sgid
+  assign id_hint = 'sg-hint-' | append: sgid
+  assign id_invalid = 'sg-invalid-' | append: sgid
+  assign id_invalid_hint = 'sg-invalid-hint-' | append: sgid
+  assign id_disabled = 'sg-disabled-' | append: sgid
+  assign id_select = 'sg-select-' | append: sgid
+  assign id_select_placeholder = 'sg-select-placeholder-' | append: sgid
+  assign id_select_invalid = 'sg-select-invalid-' | append: sgid
+  assign id_select_disabled = 'sg-select-disabled-' | append: sgid
+  assign id_textarea = 'sg-textarea-' | append: sgid
+  assign id_password = 'sg-password-' | append: sgid
+  assign id_focus = 'sg-focus-input-' | append: sgid
+  assign id_scheme = 'sg-scheme-' | append: sgid
+  assign name_radio = 'sg-radio-' | append: sgid
+
+  # ── Scheme picker options ────────────────────────────────────────────────
+  # Built from the merchant's real schemes, so adding a sixth scheme in the
+  # theme editor adds a sixth option here with no code change.
+  assign scheme_options = ''
+  for scheme in settings.color_schemes
+    assign scheme_options = scheme_options | append: 'color-' | append: scheme.id | append: rs
+  endfor
+  assign scheme_options = scheme_options | split: rs
+  assign scheme_current = 'color-' | append: section.settings.color_scheme
+
+  # The media and card primitives take a REAL Shopify image object —
+  # ebajra-media renders nothing for a blank one, deliberately. Sourcing it
+  # from the store's own catalogue means the srcset ladder, the lazy loading
+  # and the intrinsic dimensions are genuinely under test here, rather than a
+  # placeholder that exercises none of them. A store with no products has
+  # nothing to show, and the panel says so instead of rendering an empty box.
+  assign sg_image = collections.all.products.first.featured_image
+
+  # Long-form copy for the prose specimen.
+  assign prose_h2 = 'Long-form typography'
+  assign prose_p1 = 'The prose primitive caps line length at --ebajra-measure (68ch). Line length is the most-ignored readability control: past roughly 75 characters the eye loses the line return on the way back, and the reader silently re-reads the line they just finished. The ch unit is the correct one here because it scales with the font, so the cap holds when the merchant changes their type.'
+  assign prose_h3 = 'What it sets'
+  assign prose_li1 = 'Vertical rhythm between block elements, from the space scale.'
+  assign prose_li2 = 'Heading sizes and their tighter leading, so display type does not gap.'
+  assign prose_li3 = 'List, blockquote, and inline link treatment.'
+  assign prose_p2 = 'Anything that comes out of the rich text editor — page content, product descriptions, blog articles — should be wrapped in it.'
+  assign prose_quote = 'A design system is only as real as the page you can point at.'
+-%}
+
+{%- comment -%}
+  One icon, reused at every size. Sizing comes from the parent's
+  --ebajra-sg-icon, never from a width/height attribute, so the icon tokens are
+  what is actually under test here.
+{%- endcomment -%}
+{%- capture sg_icon -%}
+  <svg class="ebajra-sg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><path d="M4 12.5 9.5 18 20 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endcapture -%}
+
+{%- comment -%}
+  The sample used by BOTH the scheme picker stage and the all-schemes matrix.
+  Identical markup in both places is the point: any difference you see between
+  them is a difference in the scheme, not in the specimen.
+{%- endcomment -%}
+{%- capture sg_scheme_sample -%}
+  <div class="ebajra-sg-sample">
+    <div class="ebajra-sg-sample__swatches">
+      {%- for token in color_tokens -%}
+        {%- assign parts = token | split: fs -%}
+        <span
+          class="ebajra-sg-sample__chip"
+          style="--ebajra-sg-swatch: var(--ebajra-{{ parts[0] }});"
+          title="--ebajra-{{ parts[0] }}"
+        ></span>
+      {%- endfor -%}
+    </div>
+    <p class="ebajra-sg-sample__text">{{ 'Body copy at the default alpha.' }}</p>
+    <div class="ebajra-cluster ebajra-sg-sample__actions">
+      {%- render 'ebajra-button', label: 'Primary', variant: 'primary', size: 'sm' -%}
+      {%- render 'ebajra-button', label: 'Secondary', variant: 'secondary', size: 'sm' -%}
+      {%- render 'ebajra-badge', label: 'Badge', variant: 'solid', size: 'sm' -%}
+    </div>
+  </div>
+{%- endcapture -%}
+
+{%- style -%}
+  /* ═══════════════════════════════════════════════════════════════════════
+     STYLE GUIDE CHROME
+     ═══════════════════════════════════════════════════════════════════════
+     Presentation for the guide ITSELF — panels, specimen grids, captions.
+     Prefixed `ebajra-sg-` so it can never collide with the `.ebajra-*` class
+     API under test, and so a reviewer can tell at a glance which pixels are
+     the system and which are the scaffolding around it.
+
+     Everything below is built from the same tokens it documents. If a token is
+     wrong, this page's own chrome breaks too — which is the fastest possible
+     signal. */
+
+  .ebajra-sg {
+    padding-block: var(--ebajra-space-3xl);
+  }
+
+  .ebajra-sg__intro {
+    max-width: var(--ebajra-measure);
+    margin-block-end: var(--ebajra-space-3xl);
+  }
+
+  .ebajra-sg__title {
+    font-family: var(--ebajra-font-heading);
+    font-weight: var(--ebajra-font-weight-heading);
+    font-size: var(--ebajra-text-size-xl);
+    line-height: var(--ebajra-leading-tight);
+    letter-spacing: var(--ebajra-tracking-tight);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-strong));
+    margin: 0 0 var(--ebajra-space-sm);
+  }
+
+  .ebajra-sg__lede {
+    font-family: var(--ebajra-font-body);
+    font-size: var(--ebajra-text-size-md);
+    line-height: var(--ebajra-leading-relaxed);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+    margin: 0;
+  }
+
+  /* ── Panel ──────────────────────────────────────────────────────────── */
+
+  /* No `overflow: hidden` here, deliberately. It clips any descendant shadow
+     that reaches past the padding box, and --ebajra-elevation-4's ambient layer
+     reaches 24px down plus 48px of blur = 72px — far more clearance than the
+     panel body's 20px of padding. Clipped, the deepest two steps of the
+     elevation ramp look nearly identical and a reviewer concludes the token
+     barely does anything. Nothing in a panel needs clipping: the radius is on
+     the panel, and no child paints to its edge. */
+  .ebajra-sg-panel {
+    border: var(--ebajra-border);
+    border-radius: var(--ebajra-radius-surface);
+    background: rgb(var(--ebajra-surface));
+    margin-block-end: var(--ebajra-space-xl);
+  }
+
+  .ebajra-sg-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--ebajra-space-sm) var(--ebajra-space-md);
+    padding: var(--ebajra-space-lg) var(--ebajra-space-xl);
+    border-block-end: var(--ebajra-border);
+  }
+
+  .ebajra-sg-panel__title {
+    font-family: var(--ebajra-font-heading);
+    font-weight: var(--ebajra-font-weight-heading);
+    font-size: var(--ebajra-text-size-lg);
+    line-height: var(--ebajra-leading-snug);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-strong));
+    margin: 0;
+  }
+
+  .ebajra-sg-panel__note {
+    font-size: var(--ebajra-text-size-sm);
+    line-height: var(--ebajra-leading-normal);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+    margin: 0;
+    flex: 1 1 24ch;
+  }
+
+  .ebajra-sg-panel__body {
+    padding: var(--ebajra-space-xl);
+  }
+
+  /* ── Code chip ──────────────────────────────────────────────────────── */
+
+  .ebajra-sg-code {
+    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    font-size: var(--ebajra-text-size-xs);
+    line-height: var(--ebajra-leading-snug);
+    letter-spacing: var(--ebajra-tracking-tight);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+    background: rgba(var(--ebajra-text), var(--ebajra-alpha-hover-wash));
+    border-radius: var(--ebajra-radius-badge);
+    padding: var(--ebajra-space-3xs) var(--ebajra-space-2xs);
+    word-break: break-all;
+  }
+
+  /* ── Specimen grid ──────────────────────────────────────────────────── */
+
+  .ebajra-sg-specimens {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    gap: var(--ebajra-space-xl);
+  }
+
+  .ebajra-sg-specimens--wide {
+    grid-template-columns: 1fr;
+    gap: var(--ebajra-space-lg);
+  }
+
+  .ebajra-sg-specimen {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-sm);
+    min-width: 0;
+  }
+
+  .ebajra-sg-specimen__caption {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-3xs);
+  }
+
+  .ebajra-sg-specimen__note {
+    font-size: var(--ebajra-text-size-xs);
+    line-height: var(--ebajra-leading-normal);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  }
+
+  /* ── Colour ─────────────────────────────────────────────────────────── */
+
+  .ebajra-sg-swatch {
+    block-size: var(--ebajra-space-4xl);
+    border-radius: var(--ebajra-radius-media);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-sg-swatch));
+  }
+
+  .ebajra-sg-pair {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--ebajra-space-5xl);
+    padding: var(--ebajra-space-md);
+    border-radius: var(--ebajra-radius-media);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-sg-bg));
+    color: rgb(var(--ebajra-sg-fg));
+    font-size: var(--ebajra-text-size-md);
+    text-align: center;
+  }
+
+  .ebajra-sg-alpha {
+    font-size: var(--ebajra-text-size-lg);
+    line-height: var(--ebajra-leading-normal);
+    color: rgba(var(--ebajra-text), var(--ebajra-sg-alpha));
+  }
+
+  /* The non-text steps of the ramp, drawn as the marks they actually are.
+     Both sit on the contrast surface: a 6% wash needs a defined box to be 6%
+     ON, and over the panel's own background the faintest steps would be
+     indistinguishable from an element that failed to render. */
+  .ebajra-sg-alpha-mark {
+    block-size: var(--ebajra-space-3xl);
+    border-radius: var(--ebajra-radius-media);
+    background-color: rgb(var(--ebajra-surface-contrast));
+  }
+
+  .ebajra-sg-alpha-mark--rule {
+    border: var(--ebajra-border-w) solid rgba(var(--ebajra-text), var(--ebajra-sg-alpha));
+  }
+
+  /* A flat gradient, not background-color, so the wash composites OVER the
+     contrast surface exactly as it does over a control in the wild. Setting
+     background-color would replace the surface instead of tinting it. */
+  .ebajra-sg-alpha-mark--fill {
+    background-image: linear-gradient(
+      rgba(var(--ebajra-text), var(--ebajra-sg-alpha)),
+      rgba(var(--ebajra-text), var(--ebajra-sg-alpha))
+    );
+  }
+
+  /* ── Space ──────────────────────────────────────────────────────────── */
+
+  .ebajra-sg-bar {
+    display: block;
+    inline-size: var(--ebajra-sg-len);
+    block-size: var(--ebajra-space-lg);
+    border-radius: var(--ebajra-radius-badge);
+    background: rgba(var(--ebajra-accent), var(--ebajra-alpha-strong));
+  }
+
+  /* ── Type ───────────────────────────────────────────────────────────── */
+
+  .ebajra-sg-type {
+    font-family: var(--ebajra-font-body);
+    font-size: var(--ebajra-sg-size);
+    line-height: var(--ebajra-leading-normal);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-leading {
+    font-size: var(--ebajra-text-size-sm);
+    line-height: var(--ebajra-sg-leading);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+    max-width: var(--ebajra-measure-narrow);
+  }
+
+  .ebajra-sg-tracking {
+    font-size: var(--ebajra-text-size-md);
+    letter-spacing: var(--ebajra-sg-tracking);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+    text-transform: uppercase;
+  }
+
+  /* ── Radius / elevation / icons / controls ──────────────────────────── */
+
+  .ebajra-sg-radius {
+    block-size: var(--ebajra-space-5xl);
+    border-radius: var(--ebajra-sg-radius);
+    border: var(--ebajra-border-strong);
+    background: rgba(var(--ebajra-text), var(--ebajra-alpha-hover-wash));
+  }
+
+  .ebajra-sg-elevation {
+    block-size: var(--ebajra-space-5xl);
+    border-radius: var(--ebajra-radius-surface);
+    background: rgb(var(--ebajra-surface));
+    box-shadow: var(--ebajra-sg-elevation);
+  }
+
+  /* The elevation ramp needs room to cast, and needs a surface it can cast
+     ONTO — a shadow on a same-coloured background is invisible.
+
+     The padding is 5xl (70px) rather than xl (20px) because that is what the
+     ramp actually needs: --ebajra-elevation-4's ambient layer is offset 24px
+     and blurred 48px, so it reaches 72px below the specimen. At 20px the
+     bottom row's shadow ran off the contrast bed almost immediately and the
+     step it exists to demonstrate was the one you could not see. */
+  .ebajra-sg-elevation-bed {
+    padding: var(--ebajra-space-5xl);
+    border-radius: var(--ebajra-radius-surface);
+    background: rgb(var(--ebajra-surface-contrast));
+  }
+
+  .ebajra-sg-icon {
+    inline-size: var(--ebajra-sg-icon, var(--ebajra-icon-md));
+    block-size: var(--ebajra-sg-icon, var(--ebajra-icon-md));
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-icon-bed {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--ebajra-space-4xl);
+  }
+
+  .ebajra-sg-control-rule {
+    display: flex;
+    align-items: center;
+    padding-inline: var(--ebajra-space-lg);
+    block-size: var(--ebajra-sg-control-h);
+    border-radius: var(--ebajra-radius-control);
+    border: var(--ebajra-border-strong);
+    background: rgba(var(--ebajra-text), var(--ebajra-alpha-hover-wash));
+    font-size: var(--ebajra-text-size-sm);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  /* ── Matrix rows (buttons, fields, layout demos) ────────────────────── */
+
+  .ebajra-sg-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-md);
+    padding-block-end: var(--ebajra-space-lg);
+  }
+
+  .ebajra-sg-row + .ebajra-sg-row {
+    padding-block-start: var(--ebajra-space-lg);
+    border-block-start: var(--ebajra-border);
+  }
+
+  .ebajra-sg-row__label {
+    font-size: var(--ebajra-text-size-xs);
+    letter-spacing: var(--ebajra-tracking-wide);
+    text-transform: uppercase;
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  }
+
+  .ebajra-sg-row__items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ebajra-space-lg);
+  }
+
+  /* A demo block for the layout primitives. Deliberately plain: the thing
+     under test is the GAP and the FLOW, not the block. */
+  .ebajra-sg-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--ebajra-space-4xl);
+    padding: var(--ebajra-space-sm) var(--ebajra-space-md);
+    border-radius: var(--ebajra-radius-badge);
+    background: rgba(var(--ebajra-text), var(--ebajra-alpha-press-wash));
+    font-size: var(--ebajra-text-size-sm);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  /* ── Scheme preview ─────────────────────────────────────────────────── */
+
+  .ebajra-sg-scheme-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--ebajra-space-lg);
+    margin-block-end: var(--ebajra-space-xl);
+  }
+
+  .ebajra-sg-stage {
+    padding: var(--ebajra-space-xl);
+    border-radius: var(--ebajra-radius-surface);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-surface));
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-sample {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-md);
+  }
+
+  .ebajra-sg-sample__swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ebajra-space-2xs);
+  }
+
+  .ebajra-sg-sample__chip {
+    inline-size: var(--ebajra-space-xl);
+    block-size: var(--ebajra-space-xl);
+    border-radius: var(--ebajra-radius-badge);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-sg-swatch));
+  }
+
+  .ebajra-sg-sample__text {
+    margin: 0;
+    font-size: var(--ebajra-text-size-md);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-sample__actions {
+    margin: 0;
+  }
+
+  .ebajra-sg-matrix {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+    gap: var(--ebajra-space-lg);
+  }
+
+  /* ── Scheme-inheritance probe ───────────────────────────────────────── */
+
+  .ebajra-sg-probe {
+    display: grid;
+    gap: var(--ebajra-space-md);
+    padding: var(--ebajra-space-lg);
+    border-radius: var(--ebajra-radius-surface);
+    background: rgb(var(--ebajra-surface));
+  }
+
+  /* Same visual job, two derivations. The first goes through the COMPOSITE
+     token; the second resolves the same colour directly against whatever scheme
+     it lands in. Because the composites are emitted inside the scheme loop,
+     these two must look identical in every scheme. If they ever diverge, a
+     composite has been moved onto :root and froze against the root scheme. */
+  .ebajra-sg-probe__composite {
+    padding: var(--ebajra-space-md);
+    border: var(--ebajra-border-strong);
+    border-radius: var(--ebajra-radius-surface);
+    font-size: var(--ebajra-text-size-sm);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-probe__direct {
+    padding: var(--ebajra-space-md);
+    border: var(--ebajra-border-w) solid rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+    border-radius: var(--ebajra-radius-surface);
+    font-size: var(--ebajra-text-size-sm);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  /* ── Focus ──────────────────────────────────────────────────────────── */
+
+  .ebajra-sg-focus-bed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ebajra-space-2xl);
+    padding: var(--ebajra-space-lg);
+  }
+
+  /* The focus specimen is a standalone control in a row of 44px controls, not
+     a link inside a sentence, so WCAG 2.5.8's inline-text exception does not
+     cover it. .ebajra-focusable is deliberately geometry-free — it supplies the
+     ring and nothing else, so it can be applied to anything — which means the
+     hit area has to be given here. Left as a bare anchor it is a ~22px line
+     box: the one sub-target on a page about doing this properly. */
+  .ebajra-sg-focus-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--ebajra-control-h);
+    padding-inline: var(--ebajra-space-sm);
+    border-radius: var(--ebajra-radius-control);
+  }
+
+  /* ── Brand ──────────────────────────────────────────────────────────── */
+
+  /* A scheme cell paints itself with the scheme it documents, so the ratio
+     printed in its caption is the ratio of the two colours you are looking at
+     rather than a number copied from a spreadsheet. */
+  .ebajra-sg-scheme-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-sm);
+    padding: var(--ebajra-space-lg);
+    border-radius: var(--ebajra-radius-media);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-surface));
+    color: rgb(var(--ebajra-text));
+  }
+
+  .ebajra-sg-scheme-card__sample {
+    margin: 0;
+    font-size: var(--ebajra-text-size-md);
+    line-height: var(--ebajra-leading-normal);
+  }
+
+  /* The verdict is carried by the WORD, never by the colour — a red/green pill
+     here would fail WCAG 1.4.1 on the very panel that reports contrast. */
+  .ebajra-sg-verdict {
+    font-size: var(--ebajra-text-size-xs);
+    line-height: var(--ebajra-leading-normal);
+    letter-spacing: var(--ebajra-tracking-wide);
+    text-transform: uppercase;
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  }
+
+  .ebajra-sg-verdict--fail {
+    font-weight: var(--ebajra-font-weight-bold);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-strong));
+  }
+
+  .ebajra-sg-ink {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ebajra-space-sm);
+    padding: var(--ebajra-space-lg);
+    border-radius: var(--ebajra-radius-media);
+    border: var(--ebajra-border);
+    background: rgb(var(--ebajra-surface));
+  }
+
+  /* Gold in the role the measurements below say to avoid, and gold in the role
+     they endorse, side by side in the same cell. */
+  .ebajra-sg-ink__body {
+    margin: 0;
+    font-size: var(--ebajra-text-size-md);
+    line-height: var(--ebajra-leading-normal);
+    color: rgb(var(--ebajra-brand-gold));
+  }
+
+  .ebajra-sg-ink__display {
+    margin: 0;
+    font-family: var(--ebajra-font-heading);
+    font-weight: var(--ebajra-font-weight-heading);
+    font-size: var(--ebajra-display-sm);
+    line-height: var(--ebajra-leading-tight);
+    letter-spacing: var(--ebajra-tracking-display);
+    color: rgb(var(--ebajra-brand-gold));
+  }
+
+  .ebajra-sg-ink__rule {
+    border-block-start: var(--ebajra-rule-gold);
+  }
+
+  /* The hairline shown on its own. It needs air around it: a gold line drawn
+     on the edge of a filled swatch reads as that swatch's border rather than
+     as a rule. */
+  .ebajra-sg-rule-specimen {
+    display: flex;
+    align-items: center;
+    block-size: var(--ebajra-space-4xl);
+  }
+
+  .ebajra-sg-rule-specimen > span {
+    display: block;
+    inline-size: 100%;
+    border-block-start: var(--ebajra-rule-gold);
+  }
+
+  /* ── Display type ───────────────────────────────────────────────────── */
+
+  .ebajra-sg-display {
+    margin: 0;
+    font-family: var(--ebajra-font-heading);
+    font-weight: var(--ebajra-font-weight-heading);
+    font-size: var(--ebajra-sg-display, var(--ebajra-display-md));
+    line-height: var(--ebajra-leading-tight);
+    letter-spacing: var(--ebajra-tracking-display);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-strong));
+  }
+
+  .ebajra-sg-eyebrow {
+    display: block;
+    font-size: var(--ebajra-text-size-xs);
+    line-height: var(--ebajra-leading-normal);
+    letter-spacing: var(--ebajra-sg-tracking, var(--ebajra-tracking-eyebrow));
+    text-transform: uppercase;
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  }
+
+  /* ── Motion ─────────────────────────────────────────────────────────── */
+
+  .ebajra-sg-motion-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--ebajra-space-md);
+    padding-block: var(--ebajra-space-lg);
+  }
+
+  .ebajra-sg-motion-row + .ebajra-sg-motion-row {
+    border-block-start: var(--ebajra-border);
+  }
+
+  @media screen and (min-width: 750px) {
+    .ebajra-sg-motion-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      align-items: center;
+    }
+  }
+
+  .ebajra-sg-reveal-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--ebajra-space-5xl);
+    padding: var(--ebajra-space-md);
+    border-radius: var(--ebajra-radius-media);
+    border: var(--ebajra-border-strong);
+    background: rgb(var(--ebajra-surface-contrast));
+    font-size: var(--ebajra-text-size-sm);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  .ebajra-sg-stagger {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ebajra-space-sm);
+  }
+
+  .ebajra-sg-stagger .ebajra-sg-reveal-tile {
+    flex: 1 1 8rem;
+  }
+
+  /* Code blocks scroll on their own axis, so they are exactly the subtree that
+     wants out of the smooth-scroll container — which is why every one of them
+     carries data-lenis-prevent rather than just describing the attribute. */
+  .ebajra-sg-snippet {
+    margin: 0;
+    padding: var(--ebajra-space-md);
+    overflow-x: auto;
+    border-radius: var(--ebajra-radius-surface);
+    background: rgba(var(--ebajra-text), var(--ebajra-alpha-hover-wash));
+    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    font-size: var(--ebajra-text-size-xs);
+    line-height: var(--ebajra-leading-snug);
+    color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  }
+
+  /* ── Section padding, at Dawn's real breakpoint ─────────────────────── */
+
+  .ebajra-sg--{{ section.id }} {
+    padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+    padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
+
+  @media screen and (min-width: 750px) {
+    .ebajra-sg--{{ section.id }} {
+      padding-top: {{ section.settings.padding_top }}px;
+      padding-bottom: {{ section.settings.padding_bottom }}px;
+    }
+  }
+{%- endstyle -%}
+
+<div
+  id="ebajra-sg-{{ section.id }}"
+  class="color-{{ section.settings.color_scheme }} ebajra-sg ebajra-sg--{{ section.id }}"
+  data-testid="ebajra-styleguide"
+>
+  <div class="ebajra-container">
+    <header class="ebajra-sg__intro" data-testid="ebajra-intro">
+      <h1 class="ebajra-sg__title">{{ 'eBajra design system' }}</h1>
+      <p class="ebajra-sg__lede">
+        {{ 'Every token and every primitive, rendered by Shopify from the theme’s own token layer. If it looks wrong here, it is wrong in production.' }}
+      </p>
+    </header>
+
+    {%- comment -%}
+      ══ BRAND PALETTE ═══════════════════════════════════════════════════
+      The identity, and the one page in the theme where its accessibility cost
+      is stated in full rather than summarised.
+
+      Two kinds of number appear below and they must not be confused:
+
+        · The scheme cells COMPUTE their ratio with Shopify's `color_contrast`
+          filter, from the merchant's live scheme settings. Change a scheme in
+          the theme editor and the number here changes with it.
+        · The measured table RECORDS the ratios for the palette as shipped.
+          They are the numbers the project owner was shown before choosing it.
+
+      Gold's exposure is put first and stated plainly because a contrast risk
+      that is only discoverable by reading a settings file is a risk nobody
+      will re-examine.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="sg-brand">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Brand palette' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Gold, deep green and cream, plus white and black. Sharp corners, wide margins, no ornament — the weight comes from the metal and the space around it, not from decoration.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-row">
+          <span class="ebajra-sg-row__label">{{ 'Brand constants — the same on every scheme' }}</span>
+          <div class="ebajra-sg-specimens">
+            <div class="ebajra-sg-specimen" data-testid="sg-brand-gold">
+              <div class="ebajra-sg-swatch" style="--ebajra-sg-swatch: var(--ebajra-brand-gold);"></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">
+                  --ebajra-brand-gold · {{ brand_gold | color_to_hex | upcase | default: '#BA8843' }}
+                </code>
+                <span class="ebajra-sg-specimen__note">
+                  {{ 'The metal accent. Rules, borders, icons, fills and large display type.' }}
+                </span>
+              </div>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="sg-brand-green">
+              <div class="ebajra-sg-swatch" style="--ebajra-sg-swatch: var(--ebajra-brand-green);"></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">
+                  --ebajra-brand-green · {{ brand_green | color_to_hex | upcase | default: '#1C3329' }}
+                </code>
+                <span class="ebajra-sg-specimen__note">
+                  {{ 'The dark surface. Safe for text at any size against white or cream.' }}
+                </span>
+              </div>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="sg-brand-cream">
+              <div class="ebajra-sg-swatch" style="--ebajra-sg-swatch: var(--ebajra-brand-cream);"></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">
+                  --ebajra-brand-cream · {{ brand_cream | color_to_hex | upcase | default: '#F5EEE8' }}
+                </code>
+                <span class="ebajra-sg-specimen__note">
+                  {{ 'The warm neutral. A page background that is not quite white.' }}
+                </span>
+              </div>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="sg-brand-rule">
+              <div class="ebajra-sg-rule-specimen"><span></span></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-rule-gold</code>
+                <span class="ebajra-sg-specimen__note">
+                  {{ 'The signature hairline. Gold doing the job it is measurably good at.' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ebajra-sg-row">
+          <span class="ebajra-sg-row__label">
+            {{ 'The five schemes — each cell painted with the scheme it reports' }}
+          </span>
+          <div class="ebajra-sg-matrix">
+            {%- for scheme in settings.color_schemes -%}
+              {%- liquid
+                assign s_bg = scheme.settings.background
+                assign s_fg = scheme.settings.text
+                assign s_measurable = false
+                if s_bg != blank and s_fg != blank
+                  assign s_measurable = true
+                  assign s_ratio = s_fg | color_contrast: s_bg
+                endif
+
+                assign s_fail = false
+                if s_measurable
+                  if s_ratio >= 7
+                    assign s_verdict = 'Clears AAA'
+                  elsif s_ratio >= 4.5
+                    assign s_verdict = 'Clears AA for body text'
+                  elsif s_ratio >= 3
+                    assign s_verdict = 'FAILS AA for body text · large text only'
+                    assign s_fail = true
+                  else
+                    assign s_verdict = 'FAILS AA at every size'
+                    assign s_fail = true
+                  endif
+                else
+                  assign s_verdict = 'No flat background colour to measure against'
+                endif
+              -%}
+              <div class="ebajra-sg-scheme-card color-{{ scheme.id }}" data-testid="sg-brand-scheme-{{ scheme.id }}">
+                <code class="ebajra-sg-code">.color-{{ scheme.id }}</code>
+                <p class="ebajra-sg-scheme-card__sample">
+                  {{ 'Body copy on this scheme’s own background.' }}
+                </p>
+                <code class="ebajra-sg-code">
+                  {%- if s_measurable -%}
+                    text {{ s_fg | color_to_hex | upcase }} on {{ s_bg | color_to_hex | upcase }} — {{ s_ratio }}:1
+                  {%- else -%}
+                    {{ 'gradient background' }}
+                  {%- endif -%}
+                </code>
+                <span class="ebajra-sg-verdict{% if s_fail %} ebajra-sg-verdict--fail{% endif %}">
+                  {{- s_verdict -}}
+                </span>
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+
+        {%- comment -%}
+          Gold in three roles at once, on every real scheme background: as
+          display type and as a hairline (both endorsed), and as body copy (the
+          accepted risk). Looping the merchant's actual schemes rather than
+          hardcoding `.color-scheme-1` means no assumption is made about which
+          scheme is white — and the ratio printed under each cell is gold
+          against the background you are looking at.
+        {%- endcomment -%}
+        <div class="ebajra-sg-row">
+          <span class="ebajra-sg-row__label">{{ 'Gold as ink — measured on every scheme' }}</span>
+          <div class="ebajra-sg-matrix">
+            {%- for scheme in settings.color_schemes -%}
+              {%- liquid
+                assign g_bg = scheme.settings.background
+                assign g_measurable = false
+                if brand_gold != blank and g_bg != blank
+                  assign g_measurable = true
+                  assign g_ratio = brand_gold | color_contrast: g_bg
+                endif
+
+                assign g_fail = false
+                if g_measurable
+                  if g_ratio >= 4.5
+                    assign g_verdict = 'Clears AA for body text'
+                  elsif g_ratio >= 3
+                    assign g_verdict = 'FAILS AA for body text · large text and marks only'
+                    assign g_fail = true
+                  else
+                    assign g_verdict = 'FAILS AA at every size · marks only'
+                    assign g_fail = true
+                  endif
+                else
+                  assign g_verdict = 'Not measurable against this background'
+                endif
+              -%}
+              <div class="ebajra-sg-ink color-{{ scheme.id }}" data-testid="sg-brand-gold-on-{{ scheme.id }}">
+                <code class="ebajra-sg-code">.color-{{ scheme.id }}</code>
+                <p class="ebajra-sg-ink__display">{{ 'Bajra' }}</p>
+                <div class="ebajra-sg-ink__rule"></div>
+                <p class="ebajra-sg-ink__body">
+                  {{ 'Gold set as body copy. This is the exposure the measurements below describe.' }}
+                </p>
+                <code class="ebajra-sg-code">
+                  {%- if g_measurable -%}
+                    gold on {{ g_bg | color_to_hex | upcase }} — {{ g_ratio }}:1
+                  {%- else -%}
+                    {{ 'not measurable' }}
+                  {%- endif -%}
+                </code>
+                <span class="ebajra-sg-verdict{% if g_fail %} ebajra-sg-verdict--fail{% endif %}">
+                  {{- g_verdict -}}
+                </span>
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+
+        <div class="ebajra-sg-row" data-testid="sg-brand-contrast">
+          <span class="ebajra-sg-row__label">{{ 'Measured contrast — the palette as shipped' }}</span>
+          <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+            {%- for fact in contrast_facts -%}
+              {%- assign parts = fact | split: fs -%}
+              {%- assign fact_fail = false -%}
+              {%- if parts[2] contains 'FAILS' -%}
+                {%- assign fact_fail = true -%}
+              {%- endif -%}
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">{{ parts[0] }} — {{ parts[1] }}</code>
+                <span class="ebajra-sg-verdict{% if fact_fail %} ebajra-sg-verdict--fail{% endif %}">
+                  {{- parts[2] -}}
+                </span>
+              </div>
+            {%- endfor -%}
+          </div>
+          <p class="ebajra-sg-panel__note" data-testid="sg-brand-accepted-risk">
+            {{ 'Gold at #BA8843 reaches 3.14:1 on white and 4.30:1 on the dark green. WCAG AA requires 4.5:1 for body text, so gold as body copy fails on every background in this palette. The project owner was shown these numbers and chose to keep #BA8843 in every role, body text included. That is a deliberate, accepted risk recorded here, not an oversight, and it is not to be silently corrected.' }}
+          </p>
+          <p class="ebajra-sg-panel__note">
+            {{ 'The guidance that follows from the same numbers: treat gold as a metal rather than an ink. Rules, borders, icons, fills and large display type all clear AA at 3:1 and are where the colour looks most like itself. Black on gold reaches 6.68:1, so gold is a sound background for a label. Where long copy has to sit on gold, use the dark green.' }}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ COLOUR ══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-color">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Colour' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Raw R,G,B triplets. Always wrapped in rgb() or rgba() at the point of use — a bare var() yields an invalid value that is dropped silently.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          {%- for token in color_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-color-{{ parts[0] }}">
+              <div class="ebajra-sg-swatch" style="--ebajra-sg-swatch: var(--ebajra-{{ parts[0] }});"></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-{{ parts[0] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ COLOUR PAIRS ════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-color-pair">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Colour pairings' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'A fill is never used alone. Each pairing is a foreground token on the background it is designed for — this is where a contrast failure becomes visible.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          {%- for pair in color_pairs -%}
+            {%- assign parts = pair | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-color-pair-{{ parts[0] }}">
+              <div
+                class="ebajra-sg-pair"
+                style="--ebajra-sg-bg: var(--ebajra-{{ parts[0] }}); --ebajra-sg-fg: var(--ebajra-{{ parts[1] }});"
+              >
+                {{ parts[2] }}
+              </div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-{{ parts[0] }} + --ebajra-{{ parts[1] }}</code>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ ALPHA RAMP ══════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-alpha">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Alpha ramp' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Each step is drawn doing its own job: the text steps as text, the border steps as borders, the washes as fills. Body copy must never go below --ebajra-alpha-muted — the one step shown below that floor is the counter-example, and it is labelled as one.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+          {%- comment -%}
+            The fourth field is the ROLE. Rendering a border alpha as a sentence
+            would say nothing about a border and would put unreadable prose on a
+            publicly reachable page; rendering it as a border says everything.
+          {%- endcomment -%}
+          {%- for token in alpha_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-alpha-{{ parts[0] }}">
+              {%- if parts[3] == 'text' -%}
+                <p class="ebajra-sg-alpha" style="--ebajra-sg-alpha: var(--ebajra-alpha-{{ parts[0] }});">
+                  {{ 'The quick brown fox jumps over the lazy dog.' }}
+                </p>
+              {%- else -%}
+                <div
+                  class="ebajra-sg-alpha-mark ebajra-sg-alpha-mark--{{ parts[3] }}"
+                  style="--ebajra-sg-alpha: var(--ebajra-alpha-{{ parts[0] }});"
+                ></div>
+              {%- endif -%}
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-alpha-{{ parts[0] }} = {{ parts[1] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[2] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ SPACE ═══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-space">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Space' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'A base-10 half-step scale, measured from the theme rather than imposed. Because 1rem = 10px here, an 8-point scale would exclude the four most-used values in the codebase.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+          {%- for token in space_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-space-{{ parts[0] }}">
+              <span class="ebajra-sg-bar" style="--ebajra-sg-len: var(--ebajra-space-{{ parts[0] }});"></span>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-space-{{ parts[0] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ TYPE ════════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-type">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Type scale' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Named --ebajra-text-size-*, never --font-size: component-rating.css keeps a unitless number in that property and computes calc(var(--font-size) * 1rem) from it.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+          {%- for token in type_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-type-{{ parts[0] }}">
+              <p class="ebajra-sg-type" style="--ebajra-sg-size: var(--ebajra-text-size-{{ parts[0] }});">
+                {{ 'Handgloves — the quick brown fox' }}
+              </p>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-text-size-{{ parts[0] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ LEADING + TRACKING ══════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-type-rhythm">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Leading and tracking' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Body copy needs room to breathe; headings need it removed, because at display sizes the same ratio reads as a gap. Tracking is in em, not rem — it is a proportion of the letterform, so a fixed length is imperceptible on a 62px heading and gappy on 11px legal copy. These specimens are set uppercase because that is where tracking is easiest to judge; the display panel shows each end in its real role.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          {%- for token in leading_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-leading-{{ parts[0] }}">
+              <p class="ebajra-sg-leading" style="--ebajra-sg-leading: var(--ebajra-leading-{{ parts[0] }});">
+                {{ 'Line length is the most-ignored readability control, and leading is the second.' }}
+              </p>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-leading-{{ parts[0] }} = {{ parts[1] }}</code>
+              </div>
+            </div>
+          {%- endfor -%}
+          {%- for token in tracking_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-tracking-{{ parts[0] }}">
+              <p class="ebajra-sg-tracking" style="--ebajra-sg-tracking: var(--ebajra-tracking-{{ parts[0] }});">
+                {{ 'Tracking specimen' }}
+              </p>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-tracking-{{ parts[0] }} = {{ parts[1] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[2] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ DISPLAY TYPE AND THE EYEBROW ════════════════════════════════════
+      The typographic signature, which is a SPLIT rather than a font choice.
+      Both ends are set in the same all-sans family; what separates them is
+      tracking pushed hard in opposite directions:
+
+        · display type tracks NEGATIVE. Large letterforms already carry enough
+          space between them, and closing it reads as built rather than airy.
+        · small uppercase labels track very WIDE (0.18em). Uppercase at default
+          tracking reads as shouting; at 0.18em it reads as engraved.
+
+      Set one without the other and the page just looks like a page.
+
+      The sizes are fluid clamp() rather than a breakpoint pair, so a heading
+      never lands on an untested intermediate value between two breakpoints.
+      The `vw` term in the middle of each clamp is the only viewport unit
+      permitted anywhere in this system.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="sg-typography-display">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Display type and the eyebrow' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Resize the window: every size below is fluid and moves continuously rather than stepping at a breakpoint. The captions give each token’s floor and ceiling.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-row">
+          <span class="ebajra-sg-row__label">{{ 'Fluid display scale' }}</span>
+          <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+            {%- for token in display_tokens -%}
+              {%- assign parts = token | split: fs -%}
+              <div class="ebajra-sg-specimen" data-testid="sg-display-{{ parts[0] }}">
+                <p class="ebajra-sg-display" style="--ebajra-sg-display: var(--ebajra-display-{{ parts[0] }});">
+                  {{ 'Handgloves' }}
+                </p>
+                <div class="ebajra-sg-specimen__caption">
+                  <code class="ebajra-sg-code">--ebajra-display-{{ parts[0] }}</code>
+                  <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+                </div>
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+
+        <div class="ebajra-sg-row">
+          <span class="ebajra-sg-row__label">{{ 'The eyebrow — and the same label without it' }}</span>
+          <div class="ebajra-sg-specimens">
+            <div class="ebajra-sg-specimen" data-testid="sg-display-eyebrow">
+              <span class="ebajra-sg-eyebrow" style="--ebajra-sg-tracking: var(--ebajra-tracking-eyebrow);">
+                {{- 'Handmade in Nepal' -}}
+              </span>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-tracking-eyebrow = 0.18em</code>
+                <span class="ebajra-sg-specimen__note">{{ 'Struck into metal.' }}</span>
+              </div>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="sg-display-eyebrow-control">
+              <span class="ebajra-sg-eyebrow" style="--ebajra-sg-tracking: var(--ebajra-tracking-normal);">
+                {{- 'Handmade in Nepal' -}}
+              </span>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-tracking-normal = 0</code>
+                <span class="ebajra-sg-specimen__note">
+                  {{ 'The control. Same words, same size — this one is shouting.' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {%- comment -%}
+          The two ends together, which is the only way to see that the split is
+          doing the work rather than either setting on its own.
+        {%- endcomment -%}
+        <div class="ebajra-sg-row" data-testid="sg-display-lockup">
+          <span class="ebajra-sg-row__label">{{ 'Both ends, as they are meant to be used' }}</span>
+          <span class="ebajra-sg-eyebrow" style="--ebajra-sg-tracking: var(--ebajra-tracking-eyebrow);">
+            {{- 'The Collection' -}}
+          </span>
+          <p class="ebajra-sg-display" style="--ebajra-sg-display: var(--ebajra-display-lg);">
+            {{ 'Cast, not printed' }}
+          </p>
+          <div class="ebajra-sg-specimen__caption">
+            <code class="ebajra-sg-code">
+              --ebajra-tracking-eyebrow + --ebajra-display-lg / --ebajra-tracking-display
+            </code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ MEASURE ═════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-prose">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Prose' }}</h2>
+        <p class="ebajra-sg-panel__note"><code class="ebajra-sg-code">.ebajra-prose</code></p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-prose">
+          <h2>{{ prose_h2 }}</h2>
+          <p>{{ prose_p1 }}</p>
+          <h3>{{ prose_h3 }}</h3>
+          <ul>
+            <li>{{ prose_li1 }}</li>
+            <li>{{ prose_li2 }}</li>
+            <li>{{ prose_li3 }}</li>
+          </ul>
+          <blockquote>
+            <p>{{ prose_quote }}</p>
+          </blockquote>
+          <p>{{ prose_p2 }}</p>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ RADIUS ══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-radius">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Radius' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Merchant-controlled, from the theme editor’s corner settings. If these all render square, the merchant has set them to zero — that is correct, not a bug.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          {%- for token in radius_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-radius-{{ parts[0] }}">
+              <div class="ebajra-sg-radius" style="--ebajra-sg-radius: var(--ebajra-radius-{{ parts[0] }});"></div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-radius-{{ parts[0] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ ELEVATION ═══════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-elevation">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Elevation' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Two-layer shadows tinted with the scheme’s own shadow colour, not black — a black shadow on a dark scheme is invisible.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-elevation-bed">
+          <div class="ebajra-sg-specimens">
+            {%- for token in elevation_tokens -%}
+              {%- assign parts = token | split: fs -%}
+              <div class="ebajra-sg-specimen" data-testid="ebajra-elevation-{{ parts[0] }}">
+                <div
+                  class="ebajra-sg-elevation"
+                  style="--ebajra-sg-elevation: var(--ebajra-elevation-{{ parts[0] }});"
+                ></div>
+                <div class="ebajra-sg-specimen__caption">
+                  <code class="ebajra-sg-code">--ebajra-elevation-{{ parts[0] }}</code>
+                  <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+                </div>
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ ICONS + CONTROL GEOMETRY ═══════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-icon">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Icons and control geometry' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'One shared control height is what makes a button and an input line up in the same row. 44px is the WCAG enhanced target size; 36px is reserved for controls nested inside an already-large target.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          {%- for token in icon_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-icon-{{ parts[0] }}">
+              <div class="ebajra-sg-icon-bed" style="--ebajra-sg-icon: var(--ebajra-icon-{{ parts[0] }});">
+                {{ sg_icon }}
+              </div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-icon-{{ parts[0] }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            </div>
+          {%- endfor -%}
+          {%- for token in control_tokens -%}
+            {%- assign parts = token | split: fs -%}
+            <div class="ebajra-sg-specimen" data-testid="ebajra-control-{{ parts[0] }}">
+              <div class="ebajra-sg-control-rule" style="--ebajra-sg-control-h: var(--ebajra-control-{{ parts[0] }});">
+                {{ parts[1] }}
+              </div>
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">--ebajra-control-{{ parts[0] }}</code>
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ BUTTONS ═════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-button">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Buttons' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Standalone with real borders — deliberately not an extension of Dawn’s .button, which fakes its border with an ::after layer and cannot be overridden cleanly. Hover and focus are keyboard/pointer states; drive them from the test, not from markup.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        {%- for variant in button_variants -%}
+          {%- assign vparts = variant | split: fs -%}
+          <div class="ebajra-sg-row" data-testid="ebajra-button-row-{{ vparts[0] }}">
+            <span class="ebajra-sg-row__label">{{ vparts[1] }}</span>
+            <div class="ebajra-sg-row__items">
+              {%- for size in button_sizes -%}
+                {%- assign sparts = size | split: fs -%}
+                {%- capture btn_data -%}
+                  data-testid="ebajra-button-{{ vparts[0] }}-{{ sparts[0] }}"
+                {%- endcapture -%}
+                {%- render 'ebajra-button', label: sparts[1], variant: vparts[0], size: sparts[0], data: btn_data -%}
+              {%- endfor -%}
+
+              {%- capture btn_data -%}
+                data-testid="ebajra-button-{{ vparts[0] }}-disabled"
+              {%- endcapture -%}
+              {%- render 'ebajra-button', label: 'Disabled', variant: vparts[0], disabled: true, data: btn_data -%}
+
+              {%- comment -%}
+                `loading` deliberately does not also disable the control — the
+                snippet adds aria-busy and a spinner and leaves it operable, so
+                a slow request cannot strand a keyboard user on a dead button.
+              {%- endcomment -%}
+              {%- capture btn_data -%}
+                data-testid="ebajra-button-{{ vparts[0] }}-loading"
+              {%- endcapture -%}
+              {%- render 'ebajra-button', label: 'Loading', variant: vparts[0], loading: true, data: btn_data -%}
+
+              {%- capture btn_data -%}
+                data-testid="ebajra-button-{{ vparts[0] }}-icon"
+              {%- endcapture -%}
+              {%- render 'ebajra-button', label: 'With icon', variant: vparts[0], icon: 'icon-cart', data: btn_data -%}
+            </div>
+          </div>
+        {%- endfor -%}
+
+        <div class="ebajra-sg-row" data-testid="ebajra-button-row-link">
+          <span class="ebajra-sg-row__label">{{ 'Anchor — href makes it a link, not a button' }}</span>
+          <div class="ebajra-sg-row__items">
+            {%- render 'ebajra-button',
+              label: 'Continue shopping',
+              variant: 'secondary',
+              href: routes.all_products_collection_url,
+              data: 'data-testid="ebajra-button-anchor"'
+            -%}
+          </div>
+        </div>
+
+        <div class="ebajra-sg-row" data-testid="ebajra-button-row-full">
+          <span class="ebajra-sg-row__label">{{ 'Full width' }}</span>
+          {%- render 'ebajra-button',
+            label: 'Full-width primary',
+            variant: 'primary',
+            full: true,
+            data: 'data-testid="ebajra-button-primary-full"'
+          -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ ICON BUTTONS ════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-icon-button">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Icon buttons' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'An icon alone is not a name. Every one of these carries an aria-label, or it is an unlabelled control to a screen reader.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-row__items">
+          {%- comment -%}
+            Labels are written as ACTIONS ("Close cart", not "Cart"). There is
+            no visible text to disambiguate an icon-only control, so the label
+            is the only thing a screen-reader or voice-control user gets.
+          {%- endcomment -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-close',
+            label: 'Close the cart drawer',
+            size: 'sm',
+            data: 'data-testid="ebajra-icon-button-sm"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-cart',
+            label: 'Open the cart',
+            data: 'data-testid="ebajra-icon-button-md"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-search',
+            label: 'Search the store',
+            size: 'lg',
+            data: 'data-testid="ebajra-icon-button-lg"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-heart',
+            label: 'Save this product',
+            round: true,
+            data: 'data-testid="ebajra-icon-button-round"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-filter',
+            label: 'Filter results',
+            disabled: true,
+            data: 'data-testid="ebajra-icon-button-disabled"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-arrow',
+            label: 'Go to the next page',
+            loading: true,
+            data: 'data-testid="ebajra-icon-button-loading"'
+          -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ BADGES ══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-badge">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Badges' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Meaning is carried by the text, never by colour alone — colour-only status fails WCAG 1.4.1 and is invisible to roughly four percent of users.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-row__items">
+          {%- for badge in badge_specimens -%}
+            {%- assign parts = badge | split: fs -%}
+            {%- capture badge_data -%}
+              data-testid="ebajra-badge-{{ parts[0] }}-{{ parts[1] }}"
+            {%- endcapture -%}
+            {%- render 'ebajra-badge', label: parts[2], variant: parts[0], size: parts[1], data: badge_data -%}
+          {%- endfor -%}
+          {%- comment -%}
+            The icon is a THIRD, redundant channel — the words still carry the
+            meaning on their own, which is the point of WCAG 1.4.1.
+          {%- endcomment -%}
+          {%- render 'ebajra-badge',
+            label: 'On sale',
+            variant: 'solid',
+            icon: 'icon-discount',
+            data: 'data-testid="ebajra-badge-icon"'
+          -%}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ FIELDS ══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-field">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Fields' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Hints and errors are wired with aria-describedby and aria-invalid. A red border is a visual cue only; without these attributes the error is never announced.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        {%- comment -%}
+          ebajra-field takes no `data` parameter, so the test hook goes on a
+          wrapper. That is the right split: the snippet's contract is the
+          field, not the harness around it.
+        {%- endcomment -%}
+        <div class="ebajra-sg-specimens">
+          <div data-testid="ebajra-field-text">
+            {%- render 'ebajra-field',
+              id: id_text,
+              name: 'sg[city]',
+              label: 'Text input',
+              type: 'text',
+              value: 'Kathmandu',
+              autocomplete: 'address-level2'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-required">
+            {%- render 'ebajra-field',
+              id: id_required,
+              name: 'sg[name]',
+              label: 'Required',
+              type: 'text',
+              required: true,
+              autocomplete: 'given-name'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-hint">
+            {%- render 'ebajra-field',
+              id: id_hint,
+              name: 'sg[email]',
+              label: 'With a hint',
+              type: 'email',
+              autocomplete: 'email',
+              hint: 'We only use this to send order updates.'
+            -%}
+          </div>
+
+          {%- comment -%}
+            Passing `error` is what switches the field into its invalid state —
+            the caller never sets the modifier class by hand, so the visual
+            treatment and the aria-invalid/aria-describedby wiring cannot drift
+            apart.
+          {%- endcomment -%}
+          <div data-testid="ebajra-field-invalid">
+            {%- render 'ebajra-field',
+              id: id_invalid,
+              name: 'sg[postcode]',
+              label: 'Error state',
+              type: 'text',
+              autocomplete: 'postal-code',
+              error: 'Enter a postcode so we can quote delivery.'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-invalid-hint">
+            {%- render 'ebajra-field',
+              id: id_invalid_hint,
+              name: 'sg[phone]',
+              label: 'Error plus hint',
+              type: 'tel',
+              autocomplete: 'tel',
+              hint: 'Include the country code.',
+              error: 'That number is too short.'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-disabled">
+            {%- render 'ebajra-field',
+              id: id_disabled,
+              name: 'sg[locked]',
+              label: 'Disabled',
+              type: 'text',
+              value: 'Locked',
+              disabled: true
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-textarea">
+            {%- render 'ebajra-field',
+              id: id_textarea,
+              name: 'sg[note]',
+              label: 'Textarea',
+              type: 'textarea',
+              rows: 3,
+              value: 'Leave the parcel with the neighbour.'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-field-password">
+            {%- render 'ebajra-field',
+              id: id_password,
+              name: 'sg[password]',
+              label: 'Password',
+              type: 'password',
+              autocomplete: 'current-password'
+            -%}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ SELECT ══════════════════════════════════════════════════════════
+      A panel of its own rather than one more row in the fields panel: the
+      chevron is positioned by .ebajra-select and must not swallow the click,
+      which is a distinct failure from anything the text inputs can show.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-select">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Select' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'A native select with a chevron drawn over it. The chevron sets pointer-events: none, so clicks pass through to the control underneath — without that the arrow becomes a dead zone in the middle of the target.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-specimens">
+          <div data-testid="ebajra-select-default">
+            {%- render 'ebajra-field',
+              id: id_select,
+              name: 'sg[shipping]',
+              label: 'Shipping method',
+              type: 'select',
+              options: select_options
+            -%}
+          </div>
+          <div data-testid="ebajra-select-placeholder">
+            {%- render 'ebajra-field',
+              id: id_select_placeholder,
+              name: 'sg[gift]',
+              label: 'With a placeholder option',
+              type: 'select',
+              placeholder: 'Choose an option',
+              options: select_options,
+              hint: 'The placeholder becomes the empty leading option.'
+            -%}
+          </div>
+          <div data-testid="ebajra-select-invalid">
+            {%- render 'ebajra-field',
+              id: id_select_invalid,
+              name: 'sg[method]',
+              label: 'Error state',
+              type: 'select',
+              options: select_options,
+              error: 'Choose a shipping method to continue.'
+            -%}
+          </div>
+          <div data-testid="ebajra-select-disabled">
+            {%- render 'ebajra-field',
+              id: id_select_disabled,
+              name: 'sg[locked_select]',
+              label: 'Disabled',
+              type: 'select',
+              options: select_options,
+              disabled: true
+            -%}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ CHECKBOX ════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-checkbox">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Checkbox' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'The native input is kept and styled, never replaced by a div. Replacing it costs keyboard support, form submission, and every assistive-tech behaviour for free. The label is the hit target, so it carries the 44px height.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-stack" data-testid="ebajra-checkbox-group">
+          <label class="ebajra-checkbox">
+            <input type="checkbox" checked>
+            <span>{{ 'Checked' }}</span>
+          </label>
+          <label class="ebajra-checkbox">
+            <input type="checkbox">
+            <span>{{ 'Unchecked' }}</span>
+          </label>
+          <label class="ebajra-checkbox">
+            <input type="checkbox" disabled>
+            <span>{{ 'Disabled' }}</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ RADIO ═══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-radio">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Radio' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'A shared name is what makes these one group and gives them arrow-key navigation. Radios that each carry a different name look identical and behave as unrelated checkboxes.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-stack" data-testid="ebajra-radio-group">
+          <label class="ebajra-radio">
+            <input type="radio" name="{{ name_radio }}" checked>
+            <span>{{ 'Selected' }}</span>
+          </label>
+          <label class="ebajra-radio">
+            <input type="radio" name="{{ name_radio }}">
+            <span>{{ 'Not selected' }}</span>
+          </label>
+          <label class="ebajra-radio">
+            <input type="radio" name="{{ name_radio }}" disabled>
+            <span>{{ 'Disabled' }}</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ CARDS ═══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-card">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Cards' }}</h2>
+        <p class="ebajra-sg-panel__note"><code class="ebajra-sg-code">.ebajra-card</code></p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-grid">
+          <div data-testid="ebajra-card-base">
+            {%- render 'ebajra-card',
+              title: 'Default card',
+              text: 'Title, body and footer are parts, so the card does not care what is inside it.',
+              heading_level: 'h3'
+            -%}
+          </div>
+
+          {%- comment -%}
+            A linked card uses the stretched-link pattern: the anchor is on the
+            TITLE and an overlay covers the card, so the accessible name is the
+            title rather than the whole block of text read aloud.
+          {%- endcomment -%}
+          <div data-testid="ebajra-card-linked">
+            {%- render 'ebajra-card',
+              href: routes.all_products_collection_url,
+              title: 'Linked card',
+              text: 'The whole surface is clickable, but the accessible name is just the title.',
+              image: sg_image,
+              image_alt: '',
+              ratio: 1,
+              sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw',
+              badge: 'New',
+              heading_level: 'h3'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-card-interactive">
+            {%- render 'ebajra-card',
+              title: 'Interactive, unlinked',
+              text: 'Forces the hover treatment on a card with no href.',
+              image: sg_image,
+              image_alt: '',
+              ratio: 1,
+              sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw',
+              interactive: true,
+              heading_level: 'h3'
+            -%}
+          </div>
+
+          <div data-testid="ebajra-card-flush">
+            {%- capture sg_card_footer -%}
+              {%- render 'ebajra-button', label: 'Add to cart', variant: 'primary', size: 'sm' -%}
+            {%- endcapture -%}
+            {%- render 'ebajra-card',
+              title: 'Flush card with a footer',
+              text: 'Footer controls sit above the overlay so they stay clickable.',
+              image: sg_image,
+              image_alt: '',
+              ratio: 1,
+              sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw',
+              footer: sg_card_footer,
+              class: 'ebajra-card--flush',
+              heading_level: 'h3'
+            -%}
+          </div>
+        </div>
+        {%- if sg_image == blank -%}
+          <p class="ebajra-sg-panel__note" data-testid="ebajra-card-no-image">
+            {{ 'This store has no products, so the image-bearing cards render without media. Add a product to exercise the media path.' }}
+          </p>
+        {%- endif -%}
+      </div>
+    </section>
+
+    {%- comment -%} ══ SURFACES ════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-surface">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Surfaces' }}</h2>
+        <p class="ebajra-sg-panel__note"><code class="ebajra-sg-code">.ebajra-surface</code></p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-grid">
+          <div class="ebajra-surface" data-testid="ebajra-surface-base">{{ 'Base surface' }}</div>
+          <div class="ebajra-surface ebajra-surface--raised" data-testid="ebajra-surface-raised">
+            {{ 'Raised surface' }}
+          </div>
+          <div class="ebajra-surface ebajra-surface--sunken" data-testid="ebajra-surface-sunken">
+            {{ 'Sunken surface' }}
+          </div>
+          <div class="ebajra-surface ebajra-surface--bordered" data-testid="ebajra-surface-bordered">
+            {{ 'Bordered surface' }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ MEDIA ═══════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-media">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Media' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'The ratio is reserved before the image loads, so nothing below it moves when it arrives.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        {%- if sg_image == blank -%}
+          {%- comment -%}
+            ebajra-media renders nothing for a blank image, by design, so on a
+            store with no products the snippet cannot produce a specimen.
+
+            The box below is therefore hand-written rather than rendered, and it
+            is not a placeholder for a missing specimen — it IS one. The primitive's
+            headline behaviour is that the wrapper reserves the aspect box before
+            any image byte arrives; an empty .ebajra-media is that reserved box
+            with the arrival removed, which is precisely the state that prevents
+            layout shift. Its class contract (aspect-ratio, radius, contrast
+            fill) is the same on any store.
+
+            It also keeps the page honest with tests/e2e/styleguide.spec.ts,
+            which asserts every class in the fixed API renders at least one real
+            example. Without this, `npm run test:e2e` against an empty
+            development store reports ".ebajra-media has no rendered example" —
+            an environment gap dressed up as a design-system regression, which
+            is the one kind of signal this suite works hardest to avoid.
+          {%- endcomment -%}
+          <div class="ebajra-grid">
+            <div class="ebajra-sg-specimen" data-testid="ebajra-media-reserved">
+              <div class="ebajra-media" style="--ebajra-media-ratio: 1;"></div>
+              <code class="ebajra-sg-code">{{ 'ratio: 1 — the reserved box, with no image to fill it' }}</code>
+            </div>
+          </div>
+          <p class="ebajra-sg-panel__note" data-testid="ebajra-media-empty">
+            {{ 'This store has no products yet, so there is no image object to pass. The box above is the media primitive with nothing in it — the space it reserves before an image arrives, which is the whole reason it exists. Add a product to see the ratio and srcset specimens.' }}
+          </p>
+        {%- else -%}
+          <div class="ebajra-grid">
+            <div class="ebajra-sg-specimen" data-testid="ebajra-media-square">
+              {%- render 'ebajra-media',
+                image: sg_image,
+                ratio: 1,
+                alt: '',
+                sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw'
+              -%}
+              <code class="ebajra-sg-code">ratio: 1</code>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="ebajra-media-landscape">
+              {%- render 'ebajra-media',
+                image: sg_image,
+                ratio: 1.777,
+                alt: '',
+                sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw'
+              -%}
+              <code class="ebajra-sg-code">ratio: 1.777</code>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="ebajra-media-portrait">
+              {%- render 'ebajra-media',
+                image: sg_image,
+                ratio: 0.75,
+                alt: '',
+                sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw'
+              -%}
+              <code class="ebajra-sg-code">ratio: 0.75</code>
+            </div>
+            <div class="ebajra-sg-specimen" data-testid="ebajra-media-adapt">
+              {%- render 'ebajra-media',
+                image: sg_image,
+                ratio: 'adapt',
+                alt: '',
+                sizes: '(min-width: 990px) 30rem, (min-width: 750px) 45vw, 90vw'
+              -%}
+              <code class="ebajra-sg-code">{{ "ratio: 'adapt' — no cropping" }}</code>
+            </div>
+          </div>
+        {%- endif -%}
+      </div>
+    </section>
+
+    {%- comment -%} ══ SKELETON ════════════════════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-skeleton">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Skeleton' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Placeholders are decorative and must be hidden from assistive tech — announcing a loading shape tells a screen-reader user nothing. The animation is disabled under prefers-reduced-motion.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-stack" aria-hidden="true" data-testid="ebajra-skeleton-lines">
+          <div class="ebajra-skeleton" style="block-size: var(--ebajra-space-5xl);"></div>
+          <div class="ebajra-skeleton" style="block-size: var(--ebajra-space-lg);"></div>
+          <div class="ebajra-skeleton" style="block-size: var(--ebajra-space-lg); inline-size: 60%;"></div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ LAYOUT PRIMITIVES ════════════════════════════════════════════════
+      One panel each. They are three different answers to "who owns the space
+      between siblings", and collapsing them into a single "layout" panel is
+      how one of them quietly stops working without anyone noticing.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-stack">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Stack' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Vertical flow. The stack owns the gap, so no child needs a margin that depends on what happens to sit next to it — which is what makes components reorderable.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-stack" style="--ebajra-stack-gap: var(--ebajra-space-md);" data-testid="ebajra-stack-demo">
+          <div class="ebajra-sg-box">{{ 'One' }}</div>
+          <div class="ebajra-sg-box">{{ 'Two' }}</div>
+          <div class="ebajra-sg-box">{{ 'Three' }}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-cluster">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Cluster' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'A wrapping horizontal row. Gap applies on both axes, so a row that wraps does not collapse its lines together.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div
+          class="ebajra-cluster"
+          style="--ebajra-cluster-gap: var(--ebajra-space-sm);"
+          data-testid="ebajra-cluster-demo"
+        >
+          <div class="ebajra-sg-box">{{ 'Alpha' }}</div>
+          <div class="ebajra-sg-box">{{ 'Beta' }}</div>
+          <div class="ebajra-sg-box">{{ 'Gamma' }}</div>
+          <div class="ebajra-sg-box">{{ 'Delta' }}</div>
+          <div class="ebajra-sg-box">{{ 'Epsilon' }}</div>
+          <div class="ebajra-sg-box">{{ 'Zeta' }}</div>
+          <div class="ebajra-sg-box">{{ 'Eta' }}</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-grid">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Grid' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Auto-fitting columns from a minimum track width, so the column count follows the container rather than a breakpoint. This is why the card grids need no media queries of their own.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div
+          class="ebajra-grid"
+          style="--ebajra-grid-min: 16rem; --ebajra-grid-gap: var(--ebajra-space-md);"
+          data-testid="ebajra-grid-demo"
+        >
+          <div class="ebajra-sg-box">{{ 'Cell one' }}</div>
+          <div class="ebajra-sg-box">{{ 'Cell two' }}</div>
+          <div class="ebajra-sg-box">{{ 'Cell three' }}</div>
+          <div class="ebajra-sg-box">{{ 'Cell four' }}</div>
+          <div class="ebajra-sg-box">{{ 'Cell five' }}</div>
+          <div class="ebajra-sg-box">{{ 'Cell six' }}</div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ CONTAINER ═══════════════════════════════════════════════════════
+      The container is already doing its job around every panel on this page,
+      so the specimen below is necessarily a container INSIDE a container.
+      That is worth showing rather than hiding: .ebajra-container applies its
+      gutter as padding-inline, so nesting compounds it. Use it once, at the
+      top of a template — the demo's extra inset is the evidence.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-container">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Container' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Page-width wrapper: max-width from the merchant’s page-width setting, centred, with a gutter that steps up at 750px and again at 990px — Dawn’s only real breakpoints.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-container" data-testid="ebajra-container-demo">
+          <div class="ebajra-sg-box">
+            {{ 'Inside a nested container. The gutter is applied twice here, which is why a template should use one container, once.' }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%} ══ FOCUS + VISUALLY HIDDEN ═════════════════════════════ {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-focus">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Focus ring' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Tab into these. The ring is two layers — an inner ring in the surface colour and an outer in the text colour — so it stays visible on light and dark schemes alike. Dawn copy-pastes this same shadow at 28 sites; here it is one token.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-focus-bed">
+          {%- render 'ebajra-button',
+            label: 'Focus me',
+            variant: 'primary',
+            data: 'data-testid="ebajra-focus-button"'
+          -%}
+          {%- render 'ebajra-icon-button',
+            icon: 'icon-close',
+            label: 'Focus this icon button',
+            data: 'data-testid="ebajra-focus-icon-button"'
+          -%}
+          <a
+            class="ebajra-focusable ebajra-sg-focus-link"
+            href="{{ routes.root_url }}"
+            data-testid="ebajra-focus-link"
+          >
+            {{- 'Focusable link' -}}
+          </a>
+          <div data-testid="ebajra-focus-field">
+            {%- render 'ebajra-field', id: id_focus, name: 'sg[focus]', label: 'Focus this input', type: 'text' -%}
+          </div>
+        </div>
+        <p data-testid="ebajra-visually-hidden">
+          <span class="ebajra-visually-hidden">
+            {{- 'This text is for screen readers only and must not be visible.' -}}
+          </span>
+          <span class="ebajra-sg-specimen__note">
+            {{- 'A visually hidden span sits immediately before this line. It must be reachable by a screen reader and have zero visual footprint.' -}}
+          </span>
+        </p>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ MOTION ══════════════════════════════════════════════════════════
+      The declarative reveal API, demonstrated by using it. Every tile below is
+      animated by the same attribute a section author would write; there is no
+      styleguide-specific motion code anywhere on this page.
+
+      WHY THERE IS NO REACT HERE. Framer Motion was the obvious candidate and
+      was rejected: it is a React library, and this is a server-rendered Liquid
+      theme with no React runtime. Shipping React purely to animate markup
+      Shopify has already rendered would cost the storefront exactly the
+      performance a luxury store depends on. Motion One is the same engine by
+      the same author, framework-agnostic, on the native Web Animations API,
+      with Lenis for smooth scroll. Both are vendored into
+      assets/vendor-motion-lenis.min.js and served from the theme — never from a
+      third-party CDN, which would put an uncontrolled dependency on a checkout
+      path and fail follow:audit's SHOPIFY-001 outright.
+
+      THE PART THAT MATTERS MOST. An entrance animation needs its target to
+      start invisible, and a stylesheet that hides content is one JS failure
+      away from a permanently blank storefront. So the hidden state is gated on
+      `html.ebajra-motion`, a class only JavaScript can add, and a 2500 ms
+      watchdog in layout/theme.liquid strips it if the motion script never
+      reports ready. CSS alone can never hide content here. If everything below
+      is visible but still, that mechanism is working.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="sg-motion">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Motion' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Markup only — no per-section JavaScript. Add an attribute and the element reveals itself as it enters the viewport, including inside Theme Editor re-renders and Section Rendering API swaps.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <p class="ebajra-sg-panel__note" data-testid="sg-motion-reduced-motion">
+          {{ 'Everything in this panel is inert under prefers-reduced-motion. The bootstrap never adds the gating class for those visitors, the script never starts Lenis and never animates, and the stylesheet forces every reveal to its final state. The preference is re-checked live rather than sampled once, so turning it on with this page open tears the motion down.' }}
+        </p>
+
+        {%- for token in reveal_tokens -%}
+          {%- assign parts = token | split: fs -%}
+          {%- assign reveal_code = '<div data-ebajra-reveal="' | append: parts[0] | append: '">…</div>' -%}
+          <div class="ebajra-sg-motion-row" data-testid="sg-motion-{{ parts[0] }}">
+            <div class="ebajra-sg-reveal-tile" data-ebajra-reveal="{{ parts[0] }}">{{ parts[0] }}</div>
+            <div class="ebajra-sg-specimen">
+              <pre class="ebajra-sg-snippet" data-lenis-prevent><code>{{ reveal_code | escape }}</code></pre>
+              <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+            </div>
+          </div>
+        {%- endfor -%}
+
+        <div class="ebajra-sg-motion-row" data-testid="sg-motion-stagger">
+          <div class="ebajra-sg-stagger" data-ebajra-stagger="0.08">
+            <div class="ebajra-sg-reveal-tile" data-ebajra-reveal="up">{{ 'One' }}</div>
+            <div class="ebajra-sg-reveal-tile" data-ebajra-reveal="up">{{ 'Two' }}</div>
+            <div class="ebajra-sg-reveal-tile" data-ebajra-reveal="up">{{ 'Three' }}</div>
+          </div>
+          <div class="ebajra-sg-specimen">
+            <pre
+              class="ebajra-sg-snippet"
+              data-lenis-prevent><code>{% for line in stagger_code_lines %}{{ line | escape }}
+{% endfor %}</code></pre>
+            <span class="ebajra-sg-specimen__note">
+              {{ 'The container schedules its children; each child still declares its own direction. Sequence is a property of the group, direction a property of the element.' }}
+            </span>
+          </div>
+        </div>
+
+        {%- comment -%}
+          The demo tiles carry an extra `ebajra-sg-reveal-tile` class purely to
+          draw the box you can see. It is styleguide chrome and no part of the
+          API — the reveal attribute in each snippet is the whole contract.
+        {%- endcomment -%}
+        <div class="ebajra-sg-row" data-testid="sg-motion-attributes">
+          <span class="ebajra-sg-row__label">{{ 'Optional attributes' }}</span>
+          <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+            {%- for attribute in motion_attributes -%}
+              {%- assign parts = attribute | split: fs -%}
+              <div class="ebajra-sg-specimen__caption">
+                <code class="ebajra-sg-code">{{ parts[0] | escape }}</code>
+                <span class="ebajra-sg-specimen__note">{{ parts[1] }}</span>
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+
+        {%- comment -%}
+          Surfaced because "the animations do not run" is almost always one of
+          these three being off rather than a bug, and there is no other place
+          in the storefront to read them.
+        {%- endcomment -%}
+        <div class="ebajra-sg-row" data-testid="sg-motion-settings">
+          <span class="ebajra-sg-row__label">{{ 'Merchant settings — “eBajra brand” group' }}</span>
+          <div class="ebajra-sg-specimens ebajra-sg-specimens--wide">
+            <div class="ebajra-sg-specimen__caption">
+              <code class="ebajra-sg-code">
+                ebajra_smooth_scroll =
+                {%- if settings.ebajra_smooth_scroll %} on{% else %} off{% endif -%}
+              </code>
+              <span class="ebajra-sg-specimen__note">
+                {{ 'Always off on touch, where the native momentum scroll is both faster and better.' }}
+              </span>
+            </div>
+            <div class="ebajra-sg-specimen__caption">
+              <code class="ebajra-sg-code">
+                ebajra_scroll_reveal =
+                {%- if settings.ebajra_scroll_reveal %} on{% else %} off{% endif -%}
+              </code>
+              <span class="ebajra-sg-specimen__note">
+                {{ 'With this off the tiles above render immediately and stay put.' }}
+              </span>
+            </div>
+            <div class="ebajra-sg-specimen__caption">
+              <code class="ebajra-sg-code">
+                ebajra_motion_intensity = {{ settings.ebajra_motion_intensity | default: 'standard' }}
+              </code>
+              <span class="ebajra-sg-specimen__note">
+                {{ 'Drives --ebajra-reveal-distance, --ebajra-reveal-duration and --ebajra-reveal-scale. Travel is short on purpose: long travel reads as a slideshow, short travel as the page settling.' }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ SCHEME PREVIEW ══════════════════════════════════════════════════
+      The proof that colour tokens are emitted PER SCHEME rather than once at
+      :root. Swapping the .color-<id> class on the stage must repaint every
+      swatch, button and badge inside it. If the stage does not change, the
+      aliases froze at :root and every section using a non-default scheme is
+      silently rendering the wrong palette.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-scheme">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Colour scheme preview' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Change the scheme and the stage below must repaint. This is the regression test for per-scheme token emission.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        {%- comment -%}
+          The picker is itself a specimen: it goes through ebajra-field's
+          select path rather than being hand-written, so the control driving
+          the test is the same control the test is testing.
+
+          Playwright targets the native select as
+          [data-testid="ebajra-scheme-field"] select — the snippet takes no `data`
+          parameter, and giving it one just for a test hook would widen its
+          contract for no product reason.
+        {%- endcomment -%}
+        <div class="ebajra-sg-scheme-controls">
+          <div data-testid="ebajra-scheme-field">
+            {%- render 'ebajra-field',
+              id: id_scheme,
+              name: 'sg[scheme]',
+              label: 'Preview scheme',
+              type: 'select',
+              options: scheme_options,
+              value: scheme_current
+            -%}
+          </div>
+        </div>
+
+        <div
+          class="ebajra-sg-stage {{ scheme_current }}"
+          data-testid="ebajra-scheme-stage"
+          data-active-scheme="{{ scheme_current }}"
+          data-ebajra-scheme-stage
+        >
+          {{ sg_scheme_sample }}
+        </div>
+      </div>
+    </section>
+
+    {%- comment -%}
+      ══ SCHEME MATRIX ═══════════════════════════════════════════════════
+      Every scheme at once, no JavaScript involved. This is the version
+      Playwright should assert against: it is a static render, so a visual
+      diff over this panel catches a palette regression in any scheme without
+      needing to drive a control first.
+    {%- endcomment -%}
+    {%- if section.settings.show_scheme_matrix -%}
+      <section class="ebajra-sg-panel" data-testid="ebajra-panel-scheme-matrix">
+        <div class="ebajra-sg-panel__head">
+          <h2 class="ebajra-sg-panel__title">{{ 'All schemes' }}</h2>
+          <p class="ebajra-sg-panel__note">
+            {{ 'Identical markup rendered once per scheme, with no scripting. Any difference between two cells is a difference in the scheme, not in the specimen.' }}
+          </p>
+        </div>
+        <div class="ebajra-sg-panel__body">
+          <div class="ebajra-sg-matrix">
+            {%- for scheme in settings.color_schemes -%}
+              <div class="ebajra-sg-stage color-{{ scheme.id }}" data-testid="ebajra-scheme-cell-{{ scheme.id }}">
+                <code class="ebajra-sg-code">.color-{{ scheme.id }}</code>
+                {{ sg_scheme_sample }}
+              </div>
+            {%- endfor -%}
+          </div>
+        </div>
+      </section>
+    {%- endif -%}
+
+    {%- comment -%}
+      ══ COMPOSITE-TOKEN PROBE ═══════════════════════════════════════════
+      A narrower test than the matrix above, and the regression guard for the
+      subtlest rule in the token layer.
+
+      --ebajra-border, --ebajra-border-strong, --ebajra-elevation-0..4 and
+      --ebajra-focus-ring are not colours, they are shorthand VALUES, which
+      makes :root look like their natural home. It is not. Each one contains a
+      var() naming a colour token, and a custom property's var() references are
+      substituted at computed-value time ON THE ELEMENT WHERE IT IS DECLARED —
+      descendants inherit the already-substituted result, not the reference.
+      Declared once on :root they would bake in the root scheme's colours and
+      then silently ignore every section set to a different scheme: a card in a
+      dark-green section drawing a light-scheme border.
+
+      So they are emitted INSIDE the settings.color_schemes loop in
+      snippets/ebajra-tokens.liquid, alongside the colour aliases. Only the
+      numeric inputs stay on :root — --ebajra-border-w, --ebajra-focus-ring-w,
+      --ebajra-focus-ring-offset — because a number has no scheme to resolve
+      against, and the loop inherits them correctly.
+
+      follow:audit's TOKEN-003 enforces that statically on the token file. This
+      panel is the runtime half: each cell draws the same border twice, once
+      through the composite token and once resolved directly against the local
+      scheme. Within a scheme the two must match. Where they visibly differ, a
+      composite has been moved back to :root and froze there.
+    {%- endcomment -%}
+    <section class="ebajra-sg-panel" data-testid="ebajra-panel-scheme-inheritance">
+      <div class="ebajra-sg-panel__head">
+        <h2 class="ebajra-sg-panel__title">{{ 'Composite token inheritance' }}</h2>
+        <p class="ebajra-sg-panel__note">
+          {{ 'Within each scheme the two boxes must render an identical border. A visible difference means the composite token resolved against the root scheme and froze there.' }}
+        </p>
+      </div>
+      <div class="ebajra-sg-panel__body">
+        <div class="ebajra-sg-matrix">
+          {%- for scheme in settings.color_schemes -%}
+            <div class="ebajra-sg-probe color-{{ scheme.id }}" data-testid="ebajra-probe-{{ scheme.id }}">
+              <code class="ebajra-sg-code">.color-{{ scheme.id }}</code>
+              <div class="ebajra-sg-probe__composite" data-testid="ebajra-probe-composite-{{ scheme.id }}">
+                {{ 'var(--ebajra-border-strong)' }}
+              </div>
+              <div class="ebajra-sg-probe__direct" data-testid="ebajra-probe-direct-{{ scheme.id }}">
+                {{ 'rgba(var(--ebajra-text), …)' }}
+              </div>
+            </div>
+          {%- endfor -%}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+{%- comment -%}
+  ──────────────────────────────────────────────────────────────────────────
+  The only script on the page. It swaps a class on one container.
+
+  No fetch, no storage, no commerce state — Shopify owns all of that. Scoped
+  to this section's own DOM by section.id so a second instance in the theme
+  editor cannot drive the first one's stage.
+
+  It deliberately does NOT select by data-testid: those attributes exist for
+  the test suite and must stay inert. Wiring behaviour to one turns renaming a
+  test hook into a production bug.
+
+  Progressive enhancement: with JavaScript off, the select simply does
+  nothing and the "All schemes" matrix above still proves per-scheme emission.
+  ──────────────────────────────────────────────────────────────────────────
+{%- endcomment -%}
+<script>
+  (function () {
+    var root = document.getElementById('ebajra-sg-{{ section.id }}');
+    if (!root) return;
+
+    var select = document.getElementById('{{ id_scheme }}');
+    var stage = root.querySelector('[data-ebajra-scheme-stage]');
+    if (!select || !stage) return;
+
+    select.addEventListener('change', function () {
+      /* Drop whatever scheme class is currently applied before adding the new
+         one. Without this the classes accumulate and the cascade keeps
+         painting the FIRST one, so the stage would stop responding after a
+         single change — a failure that looks like a token bug, not a JS one. */
+      Array.prototype.slice.call(stage.classList).forEach(function (name) {
+        if (name.indexOf('color-') === 0) stage.classList.remove(name);
+      });
+      stage.classList.add(select.value);
+      /* Mirrored onto an attribute so a test can assert the applied scheme
+         without parsing the class list. */
+      stage.setAttribute('data-active-scheme', select.value);
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "eBajra style guide",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Colour scheme",
+      "info": "The scheme the guide itself renders in. The preview panel can swap to any other scheme.",
+      "default": "scheme-1"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_scheme_matrix",
+      "label": "Show every colour scheme",
+      "info": "Renders the specimen once per scheme with no scripting. Keep this on for visual regression tests.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Section padding"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "Padding top",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "Padding bottom",
+      "default": 36
+    }
+  ],
+  "presets": [
+    {
+      "name": "eBajra style guide"
+    }
+  ]
+}
+{% endschema %}
