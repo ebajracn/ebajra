@@ -1,0 +1,298 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Button primitive
+  ══════════════════════════════════════════════════════════════════════════
+
+  The one and only way to draw a button in this theme.
+
+  WHY THIS EXISTS RATHER THAN "just use Dawn's .button"
+  -----------------------------------------------------
+  Dawn's `.button` is a three-layer construction: the element paints the
+  background, `::before` paints the drop shadow, and `::after` paints a FAKED
+  border (an inset box-shadow, not a real border). Any attempt to extend it —
+  adding a border, changing the radius, inverting the colours — fights one of
+  those three layers and loses in a way that only shows up on one scheme or
+  one breakpoint. So `.ebajra-button` is standalone: real borders, real
+  background, no pseudo-element scaffolding. Do not mix the two class names on
+  one element.
+
+  Presentation lives in the eBajra primitives stylesheet. This snippet's only
+  job is to emit correct, accessible, escaped markup.
+
+  ══════════════════════════════════════════════════════════════════════════
+  PARAMETERS  (this is a `render`, so the snippet sees NOTHING except these
+  parameters plus Shopify's global objects — no caller variables leak in)
+
+  A render tag is also FILTER-FREE. Its arguments are scanned as `name:
+  <fragment>` pairs and a fragment stops at the first `|`, so a filter written
+  inline is silently dropped and the rest of the chain is misread as further
+  arguments; Shopify's own parser rejects the tag outright. Filter into a
+  variable with {%- assign -%} first, then pass the variable. Every example
+  below does this, and it is why they are two lines rather than one.
+  ══════════════════════════════════════════════════════════════════════════
+
+    label       string   REQUIRED. The visible text.
+                         Rendered AS-IS — the CALLER owns translation:
+                           {%- assign add_label = 'products.product.add_to_cart' | t -%}
+                           {% render 'ebajra-button', label: add_label %}
+                         Escaped on output, so passing `product.title` is safe.
+                         If blank, nothing renders (see FAIL LOUD below).
+
+    href        string   Present  -> an anchor is emitted (navigation).
+                         Absent   -> a button is emitted (an action).
+                         Choose by MEANING, not by looks: if it changes the
+                         URL it is a link; if it changes state it is a button.
+
+    variant     string   primary | secondary | ghost.   Default: primary.
+    size        string   sm | md | lg.                  Default: md.
+                         `md` emits no modifier — it is the base.
+    full        boolean  Stretch to the container's full width.
+    type        string   button | submit.               Default: button.
+                         Ignored on an anchor. The default is deliberately
+                         `button`: HTML defaults a bare button to `submit`,
+                         which silently posts the nearest enclosing form.
+    disabled    boolean  See DISABLED LINKS below.
+    loading     boolean  The control is busy. Adds aria-busy, the stylesheet's
+                         spinner, an announced "Loading" string — and, on a
+                         button, `disabled`. See LOADING below.
+    name        string   Form control name.       Button only.
+    value       string   Form control value.      Button only.
+    form        string   id of a form elsewhere in the document. Button only.
+    aria_label  string   Overrides the accessible name. Use ONLY to ADD
+                         context, and the visible label MUST appear inside it
+                         verbatim (WCAG 2.5.3 Label in Name) — otherwise a
+                         voice-control user saying what they can read cannot
+                         activate the control.
+    icon        string   Name of an SVG asset, with or without the extension
+                         ("icon-cart" or "icon-cart.svg"). Rendered BEFORE the
+                         label and marked aria-hidden, because the label
+                         already carries the name.
+    id          string   Element id.
+    class       string   Extra class names, appended verbatim.
+    data        string   ⚠ Raw attribute markup, injected UNESCAPED, e.g.
+                         'data-cart-open data-index="3"'. This is an escape
+                         hatch for AUTHOR-WRITTEN LITERALS ONLY. Never
+                         interpolate customer, metafield, or URL-parameter
+                         content into it — that is an XSS hole. If you need a
+                         dynamic value, add a named parameter instead.
+
+  ══════════════════════════════════════════════════════════════════════════
+  DISABLED LINKS — the decision, and why
+  ══════════════════════════════════════════════════════════════════════════
+  HTML has no disabled state for an anchor. There are two ways to fake it and
+  they are not equivalent:
+
+    (a) keep the anchor, add aria-disabled and drop href
+    (b) emit a disabled button instead
+
+  We do (b). An anchor without href is not a link, is not focusable, and is
+  not in the tab order — so option (a) makes the control VANISH for keyboard
+  and screen-reader users while still looking present on screen. That is the
+  exact class of silent failure this design system exists to prevent. A
+  disabled button is honest: assistive technology announces it as unavailable,
+  it cannot navigate anywhere, and nobody has to remember to also cancel the
+  click. The cost is that a disabled link cannot be styled as a link — an
+  acceptable trade, since a disabled control should not look actionable.
+
+  ══════════════════════════════════════════════════════════════════════════
+  LOADING — why a busy button is also a disabled one
+  ══════════════════════════════════════════════════════════════════════════
+  The stylesheet puts `pointer-events: none` on .ebajra-button--loading. That
+  suppresses hit-testing and nothing else: the control stays focusable and
+  Enter still dispatches a click. So a mouse user cannot double-submit an
+  in-flight add-to-cart and a keyboard user can, which is the wrong way round —
+  the second POST is a second line item, and the bug is invisible in any
+  mouse-driven review.
+
+  `loading` therefore emits `disabled` alongside aria-busy="true" on the
+  <button> path, and the two halves of the component finally agree that a busy
+  control is not operable.
+
+  The usual objection to `disabled` — that flipping it mid-interaction throws
+  focus to <body> — does not apply here. This snippet renders on the server, so
+  a button is BORN loading; nothing had focus on it to lose. Client code that
+  transitions a live button into its busy state owns the focus question itself,
+  and Dawn's own product form does that with aria-disabled plus a re-entrancy
+  guard in JS (assets/product-form.js:22-27).
+
+  ON AN ANCHOR, `loading` is advisory. HTML gives a link no honest disabled
+  state — stripping href removes it from the tab order, which is exactly the
+  failure described under DISABLED LINKS — and re-activating a link is a repeat
+  GET to the same URL, not a duplicate order. The spinner, aria-busy and
+  pointer-events carry the state; Enter still navigates.
+
+  ══════════════════════════════════════════════════════════════════════════
+  FAIL LOUD — a button with no accessible name is not a button
+  ══════════════════════════════════════════════════════════════════════════
+  If `label` is blank we render an HTML comment and nothing else. Rendering a
+  nameless control would ship a defect that no one notices for a year; an
+  absent control is noticed on the first page load, and the comment in the
+  source names the file and the fix. For a deliberately icon-only control use
+  `ebajra-icon-button`, which requires an accessible name by construction.
+
+  ══════════════════════════════════════════════════════════════════════════
+  USAGE
+
+    {%- assign add_label = 'products.product.add_to_cart' | t -%}
+    {% render 'ebajra-button',
+      label: add_label,
+      type: 'submit',
+      variant: 'primary',
+      icon: 'icon-cart',
+      full: true
+    %}
+
+    {%- assign keep_shopping = 'general.continue_shopping' | t -%}
+    {% render 'ebajra-button', label: keep_shopping, href: routes.all_products_collection_url, variant: 'ghost' %}
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- liquid
+  assign ebajra_label = label | default: '' | strip
+  assign ebajra_variant = variant | default: 'primary'
+  assign ebajra_size = size | default: 'md'
+  assign ebajra_type = type | default: 'button'
+
+  assign ebajra_allowed_variants = 'primary,secondary,ghost' | split: ','
+  unless ebajra_allowed_variants contains ebajra_variant
+    assign ebajra_variant = 'primary'
+  endunless
+
+  assign ebajra_allowed_sizes = 'sm,md,lg' | split: ','
+  unless ebajra_allowed_sizes contains ebajra_size
+    assign ebajra_size = 'md'
+  endunless
+
+  unless ebajra_type == 'submit'
+    assign ebajra_type = 'button'
+  endunless
+
+  # An anchor is emitted only when there is somewhere to go AND the control is
+  # live. Disabled + href collapses to a disabled button — see the header.
+  assign ebajra_is_link = false
+  if href != blank and disabled != true
+    assign ebajra_is_link = true
+  endif
+
+  # Shopify's parser requires a quoted literal for a render tag's snippet
+  # name and rejects a variable there, so icons resolve as SVG ASSETS through
+  # `inline_asset_content` — Dawn's own mechanism, which does accept a
+  # variable (see snippets/icon-accordion.liquid). `handleize` strips slashes
+  # and dots, so a caller cannot walk out of the assets directory, and
+  # re-appending the extension means only vector assets can ever be inlined.
+  assign ebajra_icon_file = ''
+  if icon != blank
+    assign ebajra_icon_file = icon | remove_last: '.svg' | handleize | append: '.svg'
+  endif
+
+  # aria-label REPLACES an element's text contents when the accessible name is
+  # computed. So when a caller supplies one AND the control is loading, the
+  # visually-hidden "Loading" span emitted below would never be announced —
+  # the busy state would be visual-only. Fold it into the override instead, so
+  # both paths keep the same two signals.
+  assign ebajra_aria_label = aria_label | default: ''
+  if loading and ebajra_aria_label != blank
+    assign ebajra_loading_text = 'accessibility.loading' | t
+    assign ebajra_aria_label = ebajra_aria_label | append: ' ' | append: ebajra_loading_text
+  endif
+
+  assign ebajra_classes = 'ebajra-button ebajra-focusable'
+  assign ebajra_classes = ebajra_classes | append: ' ebajra-button--' | append: ebajra_variant
+  unless ebajra_size == 'md'
+    assign ebajra_classes = ebajra_classes | append: ' ebajra-button--' | append: ebajra_size
+  endunless
+  if full
+    assign ebajra_classes = ebajra_classes | append: ' ebajra-button--full'
+  endif
+  if loading
+    assign ebajra_classes = ebajra_classes | append: ' ebajra-button--loading'
+  endif
+  if class != blank
+    assign ebajra_classes = ebajra_classes | append: ' ' | append: class
+  endif
+-%}
+
+{%- if ebajra_label == blank -%}
+  <!--
+    ebajra-button: NOT RENDERED. The required `label` parameter was blank, and a control with no accessible name cannot be operated by a screen reader or by voice control. Pass label:, or use ebajra-icon-button for a deliberately icon-only control.
+  -->
+{%- else -%}
+  {%- capture ebajra_button_inner -%}
+    {%- if ebajra_icon_file != blank -%}
+      <span class="ebajra-button__icon" aria-hidden="true">{{- ebajra_icon_file | inline_asset_content -}}</span>
+    {%- endif -%}
+    <span class="ebajra-button__label">{{ ebajra_label | escape_once }}</span>
+    {%- if loading -%}
+      {%- comment -%}
+        NO spinner markup here on purpose. The VISUAL spinner is drawn entirely
+        by `.ebajra-button--loading::after` in assets/ebajra-primitives.css.
+
+        Inlining assets/loading-spinner.svg here as well would draw the
+        affordance twice, and the inlined copy would be invisible into the
+        bargain: that file is a `<circle fill="none" stroke-width="6">` with no
+        stroke colour, and the parent sets `color: transparent` while loading,
+        so currentColor resolves to nothing. It would still be an in-flow flex
+        item with no width or height, which is how a 44px button becomes 150px.
+
+        The busy state IS carried as text, because motion alone is a purely
+        visual signal and `aria-busy` alone is announced inconsistently across
+        screen readers. Appending rather than replacing keeps the accessible
+        name intact: it becomes "[label] Loading", not "Loading".
+      {%- endcomment -%}
+      <span class="ebajra-visually-hidden">{{ 'accessibility.loading' | t }}</span>
+    {%- endif -%}
+  {%- endcapture -%}
+
+  {%- if ebajra_is_link -%}
+    <a
+      {% if id != blank %}
+        id="{{ id | escape }}"
+      {% endif %}
+      class="{{ ebajra_classes | escape }}"
+      href="{{ href | escape }}"
+      {% if ebajra_aria_label != blank %}
+        aria-label="{{ ebajra_aria_label | escape_once }}"
+      {% endif %}
+      {% if loading %}
+        aria-busy="true"
+      {% endif %}
+      {{ data }}
+    >
+      {{- ebajra_button_inner -}}
+    </a>
+  {%- else -%}
+    <button
+      {% if id != blank %}
+        id="{{ id | escape }}"
+      {% endif %}
+      class="{{ ebajra_classes | escape }}"
+      type="{{ ebajra_type }}"
+      {% if name != blank %}
+        name="{{ name | escape }}"
+      {% endif %}
+      {% if value != blank %}
+        value="{{ value | escape }}"
+      {% endif %}
+      {% if form != blank %}
+        form="{{ form | escape }}"
+      {% endif %}
+      {% if ebajra_aria_label != blank %}
+        aria-label="{{ ebajra_aria_label | escape_once }}"
+      {% endif %}
+      {% if loading %}
+        aria-busy="true"
+      {% endif %}
+      {%- comment -%}
+        Busy implies disabled on a button — see LOADING in the header. Without
+        it `pointer-events: none` in the stylesheet blocks the mouse and leaves
+        Enter free to fire a second submit.
+      {%- endcomment -%}
+      {% if disabled or loading %}
+        disabled
+      {% endif %}
+      {{ data }}
+    >
+      {{- ebajra_button_inner -}}
+    </button>
+  {%- endif -%}
+{%- endif -%}

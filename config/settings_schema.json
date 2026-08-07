@@ -232,6 +232,82 @@
     ]
   },
   {
+    "name": "eBajra brand",
+    "settings": [
+      {
+        "type": "paragraph",
+        "content": "Brand constants and motion. These are SCHEME-INDEPENDENT: they stay the same on every colour scheme, unlike the colours above. Use them for the gold hairlines, metal accents and brand marks that must not change between a light and a dark section."
+      },
+      {
+        "type": "header",
+        "content": "Brand palette"
+      },
+      {
+        "type": "color",
+        "id": "ebajra_brand_gold",
+        "label": "Gold (metal accent)",
+        "default": "#BA8843",
+        "info": "Measured contrast: 3.14:1 on white and 4.30:1 on the dark green. Both are below the WCAG AA threshold of 4.5:1 for body text. Reserve it for large display type, rules, icons and fills."
+      },
+      {
+        "type": "color",
+        "id": "ebajra_brand_green",
+        "label": "Deep green (dark surface)",
+        "default": "#1C3329",
+        "info": "13.5:1 against white and 11.7:1 against cream — safe for text at any size."
+      },
+      {
+        "type": "color",
+        "id": "ebajra_brand_cream",
+        "label": "Cream (warm neutral)",
+        "default": "#F5EEE8"
+      },
+      {
+        "type": "header",
+        "content": "Motion"
+      },
+      {
+        "type": "paragraph",
+        "content": "All motion is disabled automatically for visitors whose device requests reduced motion. These settings control everyone else."
+      },
+      {
+        "type": "checkbox",
+        "id": "ebajra_smooth_scroll",
+        "label": "Smooth scrolling",
+        "default": true,
+        "info": "Eases the scroll instead of jumping. Always off on touch devices, where the native momentum scroll is faster and smoother."
+      },
+      {
+        "type": "checkbox",
+        "id": "ebajra_scroll_reveal",
+        "label": "Reveal content on scroll",
+        "default": true,
+        "info": "Fades and slides sections in as they enter the viewport."
+      },
+      {
+        "type": "select",
+        "id": "ebajra_motion_intensity",
+        "label": "Motion intensity",
+        "default": "standard",
+        "options": [
+          {
+            "value": "subtle",
+            "label": "Subtle — barely there"
+          },
+          {
+            "value": "standard",
+            "label": "Standard"
+          },
+          {
+            "value": "expressive",
+            "label": "Expressive — longer travel"
+          }
+        ],
+        "info": "Controls how far elements travel and how long they take."
+      }
+    ]
+  },
+  {
     "name": "t:settings_schema.buttons.name",
     "settings": [
       {

@@ -1,0 +1,210 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Media primitive
+  ══════════════════════════════════════════════════════════════════════════
+
+  An aspect-ratio-locked box around one responsive Shopify CDN image.
+
+  WHY THIS EXISTS
+  ---------------
+  Two problems, both of which every theme re-solves badly in every file.
+
+  1. LAYOUT SHIFT. An image with no reserved box pushes the page down when it
+     finally decodes. That is Cumulative Layout Shift, it is a Core Web Vital,
+     and on a product grid it is the single largest CLS contributor. Two
+     independent defences are applied here, deliberately:
+       - the WRAPPER reserves the box via aspect-ratio, so space exists before
+         a single byte of the image has arrived;
+       - the IMG carries its true intrinsic width and height attributes, so a
+         browser that has not yet applied our stylesheet still reserves a box
+         of the correct shape rather than a zero-height line.
+
+  2. OVER-SERVING. Shopify's CDN will resize on demand, for free, at request
+     time. A theme that emits one 2048px source and lets the browser scale it
+     down ships megabytes to a phone that needed 60 kilobytes. The srcset
+     ladder below lets the browser pick, which is the only agent in the chain
+     that actually knows the viewport, the DPR and the network.
+
+  THE SIZES ATTRIBUTE IS NOT OPTIONAL IN PRACTICE
+  -----------------------------------------------
+  srcset without sizes means the browser assumes the image is viewport-wide
+  and downloads accordingly. The default here is deliberately that
+  conservative assumption: it can only ever over-fetch, never blur. Pass a
+  real `sizes` whenever the box is not full-bleed. In a three-up grid that one
+  parameter is typically a 3-4x bytes reduction.
+
+  BACKEND CONTRACT
+  ----------------
+  Every URL emitted here is produced by Shopify's own `image_url` filter and
+  therefore points at Shopify's CDN. No other host is contacted, and no image
+  is transformed anywhere but on Shopify's infrastructure.
+
+  ──────────────────────────────────────────────────────────────────────────
+  PARAMETERS   ({% render %} is an isolated scope: nothing is inherited from
+                the caller, so every value must be passed explicitly.)
+  ──────────────────────────────────────────────────────────────────────────
+  image     {Object}  REQUIRED. A Shopify image object, i.e. anything that
+                      responds to .width / .height / .alt and accepts the
+                      image_url filter: product.featured_image, article.image,
+                      media.preview_image, an image_picker setting, a
+                      file_reference metafield's .value. Renders nothing at
+                      all when blank, so callers need no guard of their own.
+  ratio     {Number}  Aspect ratio as WIDTH DIVIDED BY HEIGHT. Default 1
+                      (square). 1.777 is 16:9, 0.75 is 4:3 portrait. Pass the
+                      string "adapt" to inherit the image's own ratio, which
+                      is the only value that guarantees no cropping.
+                      Anything unparseable falls back to 1.
+  sizes     {String}  The media-condition list for the srcset. Default
+                      "100vw". See the note above.
+  loading   {String}  "lazy" (default) or "eager". Use eager ONLY for media
+                      that is above the fold on first paint; lazy-loading the
+                      LCP image measurably delays it.
+  alt       {String}  Alternative text. Omit it and the image object's own alt
+                      is used. Pass an explicit empty string to mark the image
+                      decorative, which is correct when adjacent text already
+                      conveys the meaning; an empty alt is not a missing alt.
+  class     {String}  Extra class names for the wrapper.
+
+  USAGE
+  -----
+  {% render 'ebajra-media', image: product.featured_image, ratio: 1 %}
+
+  {% render 'ebajra-media',
+     image: article.image,
+     ratio: 1.777,
+     sizes: '(min-width: 990px) 33vw, (min-width: 750px) 50vw, 100vw' %}
+
+  CSS CONTRACT (owned by the primitives stylesheet, not by this snippet)
+  ---------------------------------------------------------------------
+  .ebajra-media            position relative; overflow hidden;
+                           --ebajra-media-ratio: 1 as the default, then
+                           aspect-ratio: var(--ebajra-media-ratio);
+                           border-radius: var(--ebajra-radius-media).
+                           The style attribute below overrides the default, so
+                           a card with no ratio still reserves a square box.
+  .ebajra-media > img      width/height 100%; object-fit cover; display block.
+  The image is addressed by element, not by a class, because the class API
+  gives .ebajra-media no child parts and inventing one would fork it.
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- liquid
+  assign media_image = image
+
+  if media_image != blank
+    # ── Ratio ──────────────────────────────────────────────────────────────
+    # Guarded rather than trusted. `ratio` reaches this snippet from theme
+    # settings and section blocks, where a merchant can leave it empty or a
+    # select can hand us the word "adapt". An unguarded value lands in the
+    # style attribute and produces `aspect-ratio: ;`, which is dropped
+    # silently and collapses the box to zero height with no error anywhere.
+    assign media_ratio = 1
+
+    if ratio == 'adapt'
+      assign media_ratio = media_image.aspect_ratio | default: 1
+    elsif ratio != blank
+      # `times: 1.0` coerces a numeric string to a float and yields 0 for any
+      # non-numeric input, which the guard below then rejects.
+      assign parsed_ratio = ratio | times: 1.0
+      if parsed_ratio > 0
+        assign media_ratio = parsed_ratio
+      endif
+    endif
+
+    # ── Alt text ───────────────────────────────────────────────────────────
+    # `nil` and `''` are deliberately distinguished here. The `default` filter
+    # treats both as absent, so using it would make it impossible for a caller
+    # to declare an image decorative: `alt: ''` would silently be replaced by
+    # the image's own alt and a screen reader would read a filename to someone
+    # who was told nothing was there.
+    if alt == null
+      assign media_alt = media_image.alt
+    else
+      assign media_alt = alt
+    endif
+
+    # ── Loading strategy ───────────────────────────────────────────────────
+    # Allowlisted, not passed through: an arbitrary value here would be
+    # emitted verbatim, and `loading="true"` is treated as `eager` by the HTML
+    # spec's invalid-value default, which is the opposite of what a caller
+    # writing that typo intended.
+    assign media_loading = 'lazy'
+    if loading == 'eager'
+      assign media_loading = 'eager'
+    endif
+
+    # ── Responsive candidates ──────────────────────────────────────────────
+    # The ladder is filtered against the source's true width. Requesting a
+    # width larger than the original makes the CDN return the original at its
+    # own size, so the candidate would advertise a width it does not have and
+    # the browser would pick it for a viewport it cannot actually serve.
+    #
+    # 5760 is the CDN's hard ceiling; asking for more raises a Liquid error,
+    # so the cap is applied before the value is ever used.
+    assign source_width = media_image.width | at_most: 5760
+    assign candidate_widths = '165,360,533,720,940,1066,1500,2000,3000' | split: ','
+    assign srcset = ''
+    assign largest_emitted = 0
+
+    for candidate in candidate_widths
+      assign candidate_width = candidate | times: 1
+      if candidate_width <= source_width
+        assign candidate_url = media_image | image_url: width: candidate_width
+        assign entry = candidate_url | append: ' ' | append: candidate_width | append: 'w'
+        if srcset == blank
+          assign srcset = entry
+        else
+          assign srcset = srcset | append: ', ' | append: entry
+        endif
+        assign largest_emitted = candidate_width
+      endif
+    endfor
+
+    # Always finish with the source's own width. Without this an image that is
+    # 1200px wide would top out at the 1066 rung and be upscaled by the
+    # browser on a 2x display it could have served natively.
+    if largest_emitted < source_width
+      assign native_url = media_image | image_url: width: source_width
+      assign entry = native_url | append: ' ' | append: source_width | append: 'w'
+      if srcset == blank
+        assign srcset = entry
+      else
+        assign srcset = srcset | append: ', ' | append: entry
+      endif
+    endif
+
+    # The `src` is the fallback for browsers that ignore srcset. 1500 is a
+    # middle rung: large enough not to look broken, small enough not to punish
+    # the browsers that do the right thing and never request it.
+    assign fallback_width = 1500 | at_most: source_width
+    assign media_sizes = sizes | default: '100vw'
+  endif
+-%}
+
+{%- if media_image != blank -%}
+  <div
+    class="ebajra-media{% if class != blank %} {{ class | escape }}{% endif %}"
+    style="--ebajra-media-ratio: {{ media_ratio }};"
+  >
+    {%- comment -%}
+      src and srcset are escaped like every other attribute here. A CDN URL
+      carries raw ampersands — `…/file.jpg?v=1698…&width=360` — and an
+      unescaped `&` in an attribute value is non-conformant markup that
+      happens to parse today only because no current query parameter name
+      collides with a legacy named character reference. Rename one to
+      something starting `amp`, `lt`, `gt`, `copy` or `reg` and the tokenizer
+      would eat it and corrupt the URL. Browsers decode `&amp;` back to `&`
+      when resolving, so nothing changes but conformance.
+    {%- endcomment -%}
+    <img
+      src="{{ media_image | image_url: width: fallback_width | escape }}"
+      srcset="{{ srcset | escape }}"
+      sizes="{{ media_sizes | escape }}"
+      alt="{{ media_alt | escape }}"
+      width="{{ media_image.width }}"
+      height="{{ media_image.height }}"
+      loading="{{ media_loading }}"
+      decoding="async"
+    >
+  </div>
+{%- endif -%}

@@ -1,0 +1,1441 @@
+/**
+ * ══════════════════════════════════════════════════════════════════════════
+ * eBajra — Primitives
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * The component layer that sits directly on top of the token layer. Tokens are
+ * rendered by snippets/ebajra-tokens.liquid into the {% style %} block in
+ * layout/theme.liquid; this file is linked immediately after it, so the
+ * :root overrides at the bottom of this file win by source order.
+ *
+ * ── THE CONTRACT ──────────────────────────────────────────────────────────
+ *
+ * 1. EVERY VALUE IS A TOKEN. No literal colour, no off-scale length, no
+ *    invented breakpoint. If a value does not exist as a token, the fix is to
+ *    add it to the token layer — never to inline it here. A hardcoded value is
+ *    a pixel the merchant can no longer change from the Theme Editor.
+ *
+ * 2. COLOUR TOKENS ARE RAW "R,G,B" TRIPLETS and must be wrapped:
+ *        rgb(var(--ebajra-text))          rgba(var(--ebajra-text), <alpha>)
+ *    Writing `color: var(--ebajra-text)` yields `color: 18,18,18`, which is
+ *    invalid, is dropped silently, and inherits instead.
+ *
+ * 3. EVERY CLASS AND CUSTOM PROPERTY IS `ebajra-` PREFIXED. Dawn already owns
+ *    --font-size, --letter-spacing, --corner-radius and the --color-*-label
+ *    family; redefining any of them breaks or silently activates unrelated
+ *    upstream CSS with no error anywhere.
+ *
+ * 4. NOTHING HERE EXTENDS OR OVERRIDES DAWN'S OWN COMPONENTS. Dawn's .button
+ *    is a three-layer construction (element background, ::before drop shadow,
+ *    ::after faked border). .ebajra-button is standalone and uses real
+ *    borders. The two must never be applied to the same element.
+ *
+ * 5. ACCESSIBILITY IS THE DEFAULT, NOT A REMINDER. Every interactive
+ *    primitive is at least var(--ebajra-control-h) (44px) in its smallest
+ *    dimension, focus is the one shared two-layer ring, disabled state is
+ *    never carried by colour alone, and motion is opted out globally in the
+ *    single block at the end of this file rather than per component.
+ *
+ * Only two breakpoints exist in this theme and only these are permitted here:
+ * 750px and 990px (749px / 989px for max-width forms).
+ */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. RESET-ISH PRIMITIVES
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Content for assistive technology only. Kept in the accessibility tree, kept
+ * out of the visual layer, and — unlike `display: none` or `visibility:
+ * hidden` — still announced.
+ *
+ * The box is sized from --ebajra-border-w because that is the token whose
+ * value is one pixel; a literal 1px here would be the only untokenised length
+ * in the file. It must not collapse to zero: a zero-area element is dropped
+ * from the accessibility tree by some screen readers.
+ */
+.ebajra-visually-hidden {
+  position: absolute !important;
+  width: var(--ebajra-border-w);
+  height: var(--ebajra-border-w);
+  margin: calc(var(--ebajra-border-w) * -1);
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
+/**
+ * The focus indicator, defined once for everything that takes focus.
+ *
+ * box-shadow rather than outline, because the ring is two layers: an inner
+ * ring in the SURFACE colour and an outer ring in the TEXT colour, so the
+ * indicator stays visible against both a light and a dark scheme. A
+ * single-colour ring disappears against one of them. box-shadow also follows
+ * border-radius everywhere, which outline does only in newer engines.
+ *
+ * :focus-visible, not :focus — a mouse click on a button should not leave a
+ * ring behind, but every keyboard arrival must be visible.
+ */
+.ebajra-focusable:focus-visible,
+.ebajra-button:focus-visible,
+.ebajra-icon-button:focus-visible,
+.ebajra-field__input:focus-visible,
+.ebajra-select select:focus-visible,
+.ebajra-checkbox input:focus-visible,
+.ebajra-radio input:focus-visible,
+.ebajra-card--interactive:focus-within {
+  outline: none;
+  box-shadow: var(--ebajra-focus-ring);
+}
+
+/**
+ * Forced-colours mode discards box-shadow entirely, which would leave the
+ * above rule with no indicator at all. Restore a real outline there. Omitting
+ * the colour from the shorthand resolves it to currentColor, which the forced
+ * palette then overrides — so no colour is hardcoded.
+ */
+@media (forced-colors: active) {
+  .ebajra-focusable:focus-visible,
+  .ebajra-button:focus-visible,
+  .ebajra-icon-button:focus-visible,
+  .ebajra-field__input:focus-visible,
+  .ebajra-select select:focus-visible,
+  .ebajra-checkbox input:focus-visible,
+  .ebajra-radio input:focus-visible,
+  .ebajra-card--interactive:focus-within {
+    outline: var(--ebajra-focus-ring-w) solid;
+    outline-offset: var(--ebajra-focus-ring-offset);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. LAYOUT
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Page-width wrapper. Same construction as Dawn's .page-width — the gutter is
+ * inside the max-width — and --ebajra-gutter is given Dawn's own two values so
+ * the content edges agree on phone and tablet: 1.5rem, stepping to 5rem at
+ * 750px (assets/base.css:84-88 and 108-111).
+ *
+ * ABOVE 990px THE TWO DIVERGE, deliberately and visibly. The token layer takes
+ * the gutter to 7rem there (snippets/ebajra-tokens.liquid:478-482) for the
+ * brand's wider desktop margins; Dawn's .page-width has no third step and
+ * stays at 5rem — the only 990px .page-width rules upstream are for .header
+ * and .page-width--narrow. So a page that stacks an upstream section against
+ * an eBajra one shows a 2rem step in the content edge at that boundary on
+ * desktop. If that seam matters on a given template, wrap the upstream
+ * section's content in .ebajra-container rather than trying to meet it
+ * halfway.
+ *
+ * The steps live in the token layer, so this rule needs no media query.
+ */
+.ebajra-container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--ebajra-page-max);
+  margin-inline: auto;
+  padding-inline: var(--ebajra-gutter);
+}
+
+/**
+ * Vertical flow.
+ *
+ * The owl selector (`> * + *`) rather than flex `gap`, deliberately. `gap`
+ * would force a display value onto the container, which makes .ebajra-stack
+ * unusable on anything that already has one — a grid item, a float container,
+ * a <details>, a <fieldset>. Putting the space on the children instead means
+ * the stack composes with whatever the element already is, and the margins
+ * still collapse with adjacent content the way surrounding CSS expects.
+ *
+ * `+` also means the first child never gets a leading margin, so a stack can
+ * be dropped into a padded box without doubling its top space.
+ */
+.ebajra-stack {
+  --ebajra-stack-gap: var(--ebajra-space-md);
+}
+
+.ebajra-stack > * + * {
+  margin-block-start: var(--ebajra-stack-gap);
+}
+
+/** Wrapping horizontal row. */
+.ebajra-cluster {
+  --ebajra-cluster-gap: var(--ebajra-space-sm);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ebajra-cluster-gap);
+}
+
+/**
+ * Column grid that reflows on content width rather than on viewport width, so
+ * it behaves correctly inside a sidebar or a drawer as well as full-bleed.
+ *
+ * min() around the track floor is load-bearing: `minmax(24rem, 1fr)` alone
+ * overflows the container once the viewport is narrower than the floor,
+ * because a grid track never shrinks below its minimum. Capping it at 100%
+ * lets the last column collapse instead of pushing out a horizontal scrollbar.
+ *
+ * The default floor is two control widths — narrower than that and a card's
+ * own buttons start to wrap.
+ */
+.ebajra-grid {
+  --ebajra-grid-gap: var(--ebajra-space-xl);
+  --ebajra-grid-min: calc(var(--ebajra-control-min-w) * 2);
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ebajra-grid-min), 100%), 1fr));
+  gap: var(--ebajra-grid-gap);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. SURFACE + CARD
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ebajra-surface {
+  box-sizing: border-box;
+  border-radius: var(--ebajra-radius-surface);
+  background-color: rgb(var(--ebajra-surface));
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+}
+
+.ebajra-surface--raised {
+  box-shadow: var(--ebajra-elevation-2);
+}
+
+/** Sunken uses the scheme's contrast background — never a tint of the text. */
+.ebajra-surface--sunken {
+  background-color: rgb(var(--ebajra-surface-contrast));
+}
+
+.ebajra-surface--bordered {
+  border: var(--ebajra-border);
+}
+
+.ebajra-card {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  overflow: hidden; /* clips __media to the card's own radius */
+  border: var(--ebajra-border);
+  border-radius: var(--ebajra-radius-surface);
+  background-color: rgb(var(--ebajra-surface));
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+}
+
+.ebajra-card__media {
+  position: relative;
+  display: block;
+  background-color: rgb(var(--ebajra-surface-contrast));
+}
+
+.ebajra-card__media > img,
+.ebajra-card__media > svg,
+.ebajra-card__media > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/**
+ * A badge passed alongside media is positioned OVER it. Left in flow it is an
+ * anonymous block after the ratio box, so it renders under the image and makes
+ * .ebajra-card__media taller than the ratio the caller asked for — which
+ * throws away the reserved-box guarantee .ebajra-media exists to provide.
+ *
+ * Deliberately no z-index. It already paints above the image, because a
+ * positioned element beats a non-positioned one, and giving it one would raise
+ * it above the stretched-link overlay below and punch a dead spot into the
+ * card's click target.
+ */
+.ebajra-card__media .ebajra-badge {
+  position: absolute;
+  inset-block-start: var(--ebajra-space-sm);
+  inset-inline-start: var(--ebajra-space-sm);
+}
+
+.ebajra-card__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ebajra-space-sm);
+  padding: var(--ebajra-space-lg);
+}
+
+.ebajra-card__title {
+  margin: 0;
+  color: rgb(var(--ebajra-text));
+  font-family: var(--ebajra-font-heading);
+  font-size: var(--ebajra-text-size-lg);
+  font-weight: var(--ebajra-font-weight-heading);
+  line-height: var(--ebajra-leading-snug);
+  letter-spacing: var(--ebajra-tracking-tight);
+}
+
+/**
+ * Nothing styles a bare `a` — Dawn's base.css has only `a:empty` and
+ * `a:not([href])` — so without this the card's link falls through to the UA
+ * stylesheet and paints in default browser blue with an underline, which is
+ * also a contrast failure on a dark scheme. On the wrapped-card path the
+ * underline would propagate into every block descendant as well.
+ *
+ * `inherit` rather than the token: it takes the colour from the heading, which
+ * is already scheme-correct, so there is one place to change it.
+ */
+.ebajra-card__title a,
+a.ebajra-card {
+  color: inherit;
+  text-decoration: none;
+}
+
+/**
+ * The affordance the removed underline owed us. On an interactive card this
+ * fires from anywhere on the surface, because the overlay below belongs to
+ * this anchor and hovering a pseudo-element hovers its originating element.
+ */
+.ebajra-card__title a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: var(--ebajra-border-w);
+  text-underline-offset: var(--ebajra-space-3xs);
+}
+
+.ebajra-card__text {
+  max-width: var(--ebajra-measure-narrow);
+  margin: 0;
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-sm);
+  line-height: var(--ebajra-leading-relaxed);
+}
+
+/**
+ * margin-block-start: auto pins the footer to the bottom of a stretched card,
+ * so a row of cards of unequal text length still aligns its actions.
+ *
+ * The footer is the one part of a card that must stay independently clickable
+ * — it carries buttons — so it is lifted one step above the stretched-link
+ * overlay. This is why the snippet renders it OUTSIDE .ebajra-card__body:
+ * lifting the body instead would put the overlay behind the copy it exists to
+ * cover, and the whole-card target would shrink back to the title.
+ */
+.ebajra-card__footer {
+  position: relative;
+  z-index: calc(var(--ebajra-z-raised) + 1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ebajra-control-gap);
+  margin-block-start: auto;
+  padding: var(--ebajra-space-lg);
+  padding-block-start: 0;
+}
+
+.ebajra-card--flush .ebajra-card__body,
+.ebajra-card--flush .ebajra-card__footer {
+  padding: 0;
+}
+
+/**
+ * The lift is 2px — small enough to read as a response rather than a jump.
+ * Under prefers-reduced-motion the duration tokens are zero, so the card still
+ * changes state, it just does so instantly: a state difference, not motion.
+ */
+.ebajra-card--interactive {
+  cursor: pointer;
+  transition:
+    box-shadow var(--ebajra-transition),
+    transform var(--ebajra-transition),
+    border-color var(--ebajra-transition);
+}
+
+.ebajra-card--interactive:hover {
+  transform: translateY(calc(var(--ebajra-space-3xs) * -1));
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  box-shadow: var(--ebajra-elevation-3);
+}
+
+.ebajra-card--interactive:active {
+  transform: none;
+  box-shadow: var(--ebajra-elevation-1);
+}
+
+/**
+ * box-shadow is a SINGLE property, so the two rules above replace the focus
+ * ring rather than compositing with it — and the focus block at the top of
+ * this file has already removed the outline. Without these two rules a
+ * keyboard user tabbing through a grid with the pointer resting on one of the
+ * cards has no visible indicator at all (WCAG 2.4.7). Both shadows are
+ * restated together, ring FIRST so it paints above the elevation.
+ *
+ * :focus-within, not :focus-visible, so it also covers the wrapped-card path
+ * where the anchor and the card are the same element.
+ */
+.ebajra-card--interactive:hover:focus-within {
+  box-shadow: var(--ebajra-focus-ring), var(--ebajra-elevation-3);
+}
+
+.ebajra-card--interactive:active:focus-within {
+  box-shadow: var(--ebajra-focus-ring), var(--ebajra-elevation-1);
+}
+
+/**
+ * THE STRETCHED LINK. One real anchor on the heading — so the link's
+ * accessible name is the text that names the destination — plus a transparent
+ * overlay that grows its pointer target to the whole card. Nothing is nested
+ * inside the anchor, which is what keeps the markup valid and the tab order
+ * predictable; see snippets/ebajra-card.liquid for the full argument.
+ *
+ * .ebajra-card is already position: relative, so this resolves against the
+ * card. .ebajra-card__body is unpositioned, so the overlay covers the copy
+ * rather than sliding behind it. The footer above and the badge over the media
+ * are the two deliberate exceptions.
+ *
+ * The wrapped-card path has no title link, so nothing matches there and the
+ * card element itself is the target — which is why the snippet can keep the
+ * --interactive modifier on both paths without double-applying anything.
+ */
+.ebajra-card--interactive .ebajra-card__title a::after {
+  content: '';
+  position: absolute;
+  z-index: var(--ebajra-z-raised);
+  inset: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. CONTROLS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * BUTTON
+ *
+ * Standalone, not an extension of Dawn's .button. Geometry comes from the
+ * shared control tokens, which is what makes a button and an input line up in
+ * the same row — the defect that motivated the token layer.
+ *
+ * --ebajra-button-label is a local, prefixed alias for the label triplet. Each
+ * variant sets it once and the border, the label and the loading spinner all
+ * follow, so a variant is three declarations rather than nine.
+ *
+ * The base border is a transparent real border, present so that a variant can
+ * colour it without changing the box size.
+ */
+.ebajra-button {
+  --ebajra-button-label: var(--ebajra-text);
+
+  position: relative;
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ebajra-control-gap);
+  min-width: var(--ebajra-control-min-w);
+  min-height: var(--ebajra-control-h);
+  padding-block: var(--ebajra-space-2xs);
+  padding-inline: var(--ebajra-control-pad-x);
+  border: var(--ebajra-border-w) solid transparent;
+  border-radius: var(--ebajra-radius-control);
+  background-color: transparent;
+  color: rgb(var(--ebajra-button-label));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-md);
+  font-weight: var(--ebajra-font-weight-bold);
+  line-height: var(--ebajra-leading-snug);
+  letter-spacing: var(--ebajra-tracking-normal);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  isolation: isolate;
+  transition:
+    background-color var(--ebajra-transition),
+    border-color var(--ebajra-transition),
+    color var(--ebajra-transition);
+  -webkit-appearance: none;
+  appearance: none;
+  user-select: none;
+}
+
+/**
+ * --ebajra-button-label is declared here too, not only on .ebajra-button. The
+ * loading spinner below composes its colour from that alias, and an icon
+ * button is not a .ebajra-button — leaving it undefined makes the spinner's
+ * `border` shorthand invalid at computed-value time, which resets border-style
+ * to `none` and draws nothing at all. No error, no warning, no spinner.
+ */
+.ebajra-icon-button {
+  --ebajra-button-label: var(--ebajra-text);
+
+  position: relative;
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  /* Square, and never below the 44px target even though the glyph is 20px. */
+  min-width: var(--ebajra-control-h);
+  min-height: var(--ebajra-control-h);
+  padding: 0;
+  border: var(--ebajra-border-w) solid transparent;
+  border-radius: var(--ebajra-radius-control);
+  background-color: transparent;
+  color: rgb(var(--ebajra-text));
+  cursor: pointer;
+  isolation: isolate;
+  transition:
+    background-color var(--ebajra-transition),
+    border-color var(--ebajra-transition),
+    color var(--ebajra-transition);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/**
+ * Icon sizing.
+ *
+ * DESCENDANT selectors, not `>`. The Liquid primitives wrap each inlined SVG
+ * in a `__icon` span so the sprite can carry `aria-hidden` without that
+ * attribute landing on the SVG the caller supplied. That makes the SVG a
+ * GRANDCHILD, and a child combinator here would match nothing at all — the
+ * icon would render at its intrinsic size, which for Dawn's sprites is
+ * whatever the source file happens to declare.
+ *
+ * The wrapper carries no size of its own — the rule below sizes the glyph and
+ * `display: flex` makes the wrapper shrink-wrap it, which also removes the
+ * inline-box baseline gap that would otherwise open between icon and label.
+ */
+.ebajra-button__icon,
+.ebajra-icon-button__icon,
+.ebajra-badge__icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.ebajra-button svg,
+.ebajra-icon-button svg {
+  display: block;
+  flex: 0 0 auto;
+  width: var(--ebajra-icon-lg);
+  height: var(--ebajra-icon-lg);
+  stroke-width: var(--ebajra-icon-stroke);
+}
+
+/**
+ * Hover and press are a state layer, not a second set of colours: a
+ * currentColor wash automatically contrasts with whatever background the
+ * variant set, so one pair of rules covers primary, secondary and ghost.
+ *
+ * z-index here is paint order inside the stacking context the button creates
+ * with `isolation: isolate` — not a page layer, so it is deliberately not from
+ * the --ebajra-z-* scale. Negative z-index paints the wash above the button's
+ * own background but below its label; without it the wash would tint the text.
+ */
+.ebajra-button::before,
+.ebajra-icon-button::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  transition: opacity var(--ebajra-transition);
+  pointer-events: none;
+}
+
+.ebajra-button:hover::before,
+.ebajra-icon-button:hover::before {
+  opacity: var(--ebajra-alpha-hover-wash);
+}
+
+.ebajra-button:active::before,
+.ebajra-icon-button:active::before {
+  opacity: var(--ebajra-alpha-press-wash);
+}
+
+/* ── Button variants ─────────────────────────────────────────────────── */
+
+.ebajra-button--primary {
+  --ebajra-button-label: var(--ebajra-on-accent);
+
+  border-color: rgb(var(--ebajra-accent));
+  background-color: rgb(var(--ebajra-accent));
+}
+
+/**
+ * The border here is not decoration, it is the ONLY thing that identifies this
+ * as a control: --ebajra-accent-secondary aliases --color-secondary-button,
+ * which layout/theme.liquid:141 emits as the scheme's own BACKGROUND, so the
+ * fill is exactly the surface the button sits on.
+ *
+ * That is why it takes --ebajra-alpha-default (0.75) and not the
+ * --ebajra-alpha-border-strong (0.35) used for decorative rules elsewhere. On
+ * default Dawn scheme-1 the strong alpha composites to rgb(172,172,172) —
+ * 2.27:1 against the white fill and the white page, below WCAG 1.4.11's 3:1
+ * floor for the boundary of a user-interface component. At 0.75 it composites
+ * to rgb(77,77,77), 8.4:1, and the control has a perceivable edge.
+ */
+.ebajra-button--secondary {
+  --ebajra-button-label: var(--ebajra-on-accent-secondary);
+
+  border-color: rgba(var(--ebajra-on-accent-secondary), var(--ebajra-alpha-default));
+  background-color: rgb(var(--ebajra-accent-secondary));
+}
+
+.ebajra-button--ghost {
+  --ebajra-button-label: var(--ebajra-text);
+
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* ── Button sizes ────────────────────────────────────────────────────── */
+
+/**
+ * --sm shrinks the visible box to 36px but keeps a 44px pointer target by
+ * extending the button's own ::after past its edges. The control looks
+ * compact and still satisfies the target-size floor; nothing in the layout
+ * moves, because the extender is absolutely positioned.
+ *
+ * An element has exactly two pseudo-elements. ::before is the hover/press
+ * wash, so the extender and the loading spinner both want ::after — and one
+ * box cannot be a stretched 44px hit area and a centred 16px circle at the
+ * same time. The extender therefore stands down while loading, which costs
+ * nothing: a loading control is not operable (see the Loading block below), so
+ * it has no target to enlarge. Expressed as :not() rather than left to source
+ * order, so it cannot be silently reversed by a later edit.
+ */
+.ebajra-button--sm {
+  min-width: 0;
+  min-height: var(--ebajra-control-h-sm);
+  padding-inline: var(--ebajra-control-pad-x-sm);
+  font-size: var(--ebajra-text-size-sm);
+}
+
+.ebajra-icon-button--sm {
+  min-width: var(--ebajra-control-h-sm);
+  min-height: var(--ebajra-control-h-sm);
+}
+
+.ebajra-icon-button--sm svg {
+  width: var(--ebajra-icon-md);
+  height: var(--ebajra-icon-md);
+}
+
+.ebajra-button--sm:not(.ebajra-button--loading)::after,
+.ebajra-icon-button--sm:not(.ebajra-icon-button--loading)::after {
+  content: '';
+  position: absolute;
+  inset-block: calc((var(--ebajra-control-h) - var(--ebajra-control-h-sm)) / -2);
+  inset-inline: 0;
+}
+
+.ebajra-icon-button--sm:not(.ebajra-icon-button--loading)::after {
+  inset-inline: calc((var(--ebajra-control-h) - var(--ebajra-control-h-sm)) / -2);
+}
+
+.ebajra-button--lg {
+  min-height: var(--ebajra-control-h-lg);
+  font-size: var(--ebajra-text-size-lg);
+}
+
+.ebajra-icon-button--lg {
+  min-width: var(--ebajra-control-h-lg);
+  min-height: var(--ebajra-control-h-lg);
+}
+
+.ebajra-icon-button--lg svg {
+  width: var(--ebajra-icon-xl);
+  height: var(--ebajra-icon-xl);
+}
+
+.ebajra-button--full {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.ebajra-icon-button--round {
+  border-radius: var(--ebajra-radius-pill);
+}
+
+/* ── Loading ─────────────────────────────────────────────────────────── */
+
+/**
+ * The box must not change size. A button that shrinks the moment it is clicked
+ * drags the rest of the page under the pointer, and the next click lands on
+ * whatever moved into place. So the label stays in the layout and is only
+ * faded out; the spinner is absolutely positioned over it and contributes
+ * nothing to the box.
+ *
+ * The spinner colour comes from --ebajra-button-label rather than currentColor
+ * precisely because currentColor is transparent here.
+ *
+ * `pointer-events: none` is HALF a guarantee — it suppresses hit-testing, but
+ * the control stays focusable and Enter still dispatches a click, so a
+ * keyboard user could fire a second /cart/add. The snippets close the other
+ * half by emitting `disabled` alongside aria-busy on the button path; see
+ * snippets/ebajra-button.liquid § LOADING. Keep this declaration anyway: it is
+ * what stops :hover and :active from matching, which is what lets ::before
+ * stay out of the way and ::after belong entirely to the spinner.
+ */
+.ebajra-button--loading {
+  color: transparent;
+  pointer-events: none;
+}
+
+.ebajra-button--loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--ebajra-icon-md);
+  height: var(--ebajra-icon-md);
+  margin: auto;
+  border: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-button-label), var(--ebajra-alpha-subtle));
+  border-block-start-color: rgb(var(--ebajra-button-label));
+  border-radius: var(--ebajra-radius-pill);
+  animation: ebajra-spin calc(var(--ebajra-duration-slow) * 2) linear infinite;
+}
+
+/**
+ * The icon button, same construction. What fades is the glyph rather than a
+ * text label, so the box is unchanged and the spinner lands exactly where the
+ * icon was.
+ *
+ * Fading rather than swapping the glyph out is the point: an icon and a
+ * spinner asset have different intrinsic dimensions, so a swap resizes the
+ * control mid-interaction and moves whatever is next to it.
+ */
+.ebajra-icon-button--loading {
+  pointer-events: none;
+}
+
+/* Descendant, for the same reason as the icon sizing rules above: the snippet
+   wraps the SVG in a __icon span, so the glyph is a grandchild. */
+.ebajra-icon-button--loading svg {
+  opacity: 0;
+}
+
+.ebajra-icon-button--loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--ebajra-icon-md);
+  height: var(--ebajra-icon-md);
+  margin: auto;
+  border: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-button-label), var(--ebajra-alpha-subtle));
+  border-block-start-color: rgb(var(--ebajra-button-label));
+  border-radius: var(--ebajra-radius-pill);
+  animation: ebajra-spin calc(var(--ebajra-duration-slow) * 2) linear infinite;
+}
+
+@keyframes ebajra-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ── Disabled ────────────────────────────────────────────────────────── */
+
+/**
+ * The border is kept at border-strong while the label drops to the muted
+ * alpha. A disabled control that loses its outline stops reading as a control
+ * at all, and the state must not rest on colour: the `disabled` attribute (or
+ * aria-disabled) is what carries it to assistive technology, and the cursor
+ * carries it to pointer users.
+ *
+ * The label is --ebajra-alpha-muted (0.62, 6:1 on white), not
+ * --ebajra-alpha-subtle. The token layer declares 0.38 non-text-only, and it
+ * means it: at 0.38 the label is 2.5:1, which is not readable. WCAG 1.4.3
+ * exempts an inactive control's own text, but a customer still has to be able
+ * to read the value the merchant is showing them. The enabled/disabled
+ * difference is carried by 0.75 vs 0.62, which is visible without going below
+ * the floor.
+ *
+ * :not(--loading) because loading also emits `disabled`, and this rule is both
+ * later in the file and more specific than the loading rules — so without the
+ * exclusion a busy button would drop its variant fill and paint a readable
+ * grey label straight through the spinner.
+ */
+.ebajra-button:disabled:not(.ebajra-button--loading),
+.ebajra-button[aria-disabled='true']:not(.ebajra-button--loading),
+.ebajra-icon-button:disabled:not(.ebajra-icon-button--loading),
+.ebajra-icon-button[aria-disabled='true']:not(.ebajra-icon-button--loading) {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: transparent;
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  cursor: not-allowed;
+}
+
+.ebajra-button:disabled::before,
+.ebajra-button[aria-disabled='true']::before,
+.ebajra-icon-button:disabled::before,
+.ebajra-icon-button[aria-disabled='true']::before {
+  opacity: 0;
+}
+
+/* ── Field ───────────────────────────────────────────────────────────── */
+
+.ebajra-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ebajra-space-2xs);
+  font-family: var(--ebajra-font-body);
+}
+
+.ebajra-field__label {
+  color: rgb(var(--ebajra-text));
+  font-size: var(--ebajra-text-size-sm);
+  font-weight: var(--ebajra-font-weight-bold);
+  line-height: var(--ebajra-leading-snug);
+  letter-spacing: var(--ebajra-tracking-normal);
+}
+
+/**
+ * The required indicator. The snippet emits `<span aria-hidden="true">*</span>`
+ * with NO whitespace before it, deliberately, so no stray text node lands in
+ * the label's accessible name — which makes the inset this rule's job. Without
+ * it the asterisk is glued to the last letter and reads as part of the word.
+ *
+ * Not coloured: the glyph is a shape, and the token layer has no status hue to
+ * lean on (--ebajra-status is the scheme's own foreground). Shape is the
+ * signal, which is what WCAG 1.4.1 asks for.
+ */
+.ebajra-field__label span[aria-hidden] {
+  margin-inline-start: var(--ebajra-space-3xs);
+}
+
+/** Positioning context for anything that overlays the input — a clear button,
+    a unit suffix, a search icon. */
+.ebajra-field__control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ebajra-control-gap);
+  width: 100%;
+}
+
+/**
+ * The font-size floor here is not cosmetic: iOS Safari zooms the whole page
+ * when a focused input's text is below 16px, and the page does not zoom back
+ * out. --ebajra-text-size-lg is exactly 16px.
+ */
+.ebajra-field__input,
+.ebajra-select select {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: var(--ebajra-control-h);
+  padding-block: var(--ebajra-space-sm);
+  padding-inline: var(--ebajra-space-lg);
+  border: var(--ebajra-border-strong);
+  border-radius: var(--ebajra-radius-input);
+  background-color: rgb(var(--ebajra-surface));
+  color: rgb(var(--ebajra-text));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-lg);
+  line-height: var(--ebajra-leading-normal);
+  transition: border-color var(--ebajra-transition);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+textarea.ebajra-field__input {
+  min-height: calc(var(--ebajra-control-h) * 2);
+  resize: vertical;
+}
+
+.ebajra-field__input:hover,
+.ebajra-select select:hover {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+}
+
+/** opacity: 1 undoes Firefox's default placeholder fade, which would otherwise
+    compound with our alpha and drop the text below the readable floor. */
+.ebajra-field__input::placeholder {
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  opacity: 1;
+}
+
+.ebajra-field__hint {
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  font-size: var(--ebajra-text-size-xs);
+  line-height: var(--ebajra-leading-normal);
+}
+
+/**
+ * --ebajra-status resolves to the scheme's own foreground, because the token
+ * layer refuses to hardcode a red that would clash with the merchant's
+ * palette. That is the point: the error cannot be signalled by hue. It is
+ * signalled by the message text itself and by the border WEIGHT below —
+ * which is what WCAG 1.4.1 requires regardless of what colour was available.
+ */
+.ebajra-field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ebajra-space-2xs);
+  color: rgb(var(--ebajra-status));
+  font-size: var(--ebajra-text-size-xs);
+  font-weight: var(--ebajra-font-weight-bold);
+  line-height: var(--ebajra-leading-normal);
+}
+
+.ebajra-field--invalid .ebajra-field__input,
+.ebajra-field--invalid .ebajra-select select,
+.ebajra-field__input[aria-invalid='true'] {
+  border-width: var(--ebajra-border-w-thick);
+  border-color: rgb(var(--ebajra-status));
+}
+
+/**
+ * Muted, not subtle. The hint is the clearer of the two cases: help text sits
+ * OUTSIDE the inactive control, so WCAG 1.4.3's exemption for a disabled
+ * component's own text does not reach it, and --ebajra-alpha-subtle would put
+ * it at 2.5:1 on white. The label follows for the same reason it always does —
+ * the two are read together.
+ */
+.ebajra-field--disabled .ebajra-field__label,
+.ebajra-field--disabled .ebajra-field__hint {
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+}
+
+/**
+ * The disabled value text is the worst place in the system to use a low alpha,
+ * because this rule also swaps the background to --ebajra-surface-contrast, so
+ * the alpha composites against mid-grey rather than the surface: 0.38 lands at
+ * 2.24:1. That is a prefilled email address, or a quantity locked to 1, that
+ * the customer cannot read. 0.62 keeps it legible and still reads as inactive
+ * against the 0.75 of a live field.
+ */
+.ebajra-field--disabled .ebajra-field__input,
+.ebajra-field__input:disabled,
+.ebajra-select select:disabled {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: rgb(var(--ebajra-surface-contrast));
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  cursor: not-allowed;
+}
+
+/* ── Select ──────────────────────────────────────────────────────────── */
+
+.ebajra-select {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+/** Room for the chevron: gutter, glyph, gutter. */
+.ebajra-select select {
+  padding-inline-end: calc(var(--ebajra-space-lg) * 2 + var(--ebajra-icon-sm));
+  cursor: pointer;
+}
+
+/**
+ * The chevron is the right and bottom borders of a square rotated 45°, so it
+ * needs no asset and inherits the text colour in every scheme. -70% rather
+ * than -50% is optical centring: the visible mass of a rotated square sits
+ * below its geometric centre.
+ *
+ * PHYSICAL border sides, logical position — the one place in this file that
+ * mixes them, on purpose. `inset-inline-end` must flip in RTL so the glyph
+ * stays on the side the select reserved padding for. The GEOMETRY must not:
+ * `transform` does not mirror, so under `dir="rtl"` a logical
+ * border-inline-end/border-block-end pair puts the corner on the left and the
+ * same clockwise 45° rotation swings it to point LEFT — a back arrow on every
+ * select in the store. A chevron is a symbol, not a layout; it reads the same
+ * in both directions.
+ */
+.ebajra-select::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--ebajra-space-lg);
+  width: calc(var(--ebajra-icon-sm) / 2);
+  height: calc(var(--ebajra-icon-sm) / 2);
+  border-right: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  border-bottom: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+/* ── Checkbox and radio ──────────────────────────────────────────────── */
+
+/**
+ * The <label> is the control: wrapping the input means the whole 44px row is
+ * the hit target, which is why min-height lives here and not on the 20px
+ * indicator.
+ */
+.ebajra-checkbox,
+.ebajra-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ebajra-control-gap);
+  min-height: var(--ebajra-control-h);
+  padding-block: var(--ebajra-space-2xs);
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-md);
+  line-height: var(--ebajra-leading-normal);
+  cursor: pointer;
+}
+
+/**
+ * The native input IS the indicator — `appearance: none` and then style it
+ * directly. No parallel <span> to keep in sync, and the input keeps its own
+ * focus, hit-testing, form association and screen-reader semantics.
+ */
+.ebajra-checkbox input[type='checkbox'],
+.ebajra-radio input[type='radio'] {
+  display: grid;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  place-content: center;
+  width: var(--ebajra-icon-lg);
+  height: var(--ebajra-icon-lg);
+  margin: 0;
+  border: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: rgb(var(--ebajra-surface));
+  cursor: inherit;
+  transition:
+    background-color var(--ebajra-transition),
+    border-color var(--ebajra-transition);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ebajra-checkbox input[type='checkbox'] {
+  border-radius: var(--ebajra-radius-input);
+}
+
+.ebajra-radio input[type='radio'] {
+  border-radius: var(--ebajra-radius-pill);
+}
+
+/**
+ * The mark scales up from zero on check. Checked also fills the box with the
+ * accent colour, so the state is unambiguous even in an engine that declines
+ * to render a pseudo-element on a form control — the mark is an enhancement,
+ * never the only signal.
+ */
+.ebajra-checkbox input[type='checkbox']::before,
+.ebajra-radio input[type='radio']::before {
+  content: '';
+  width: var(--ebajra-space-md);
+  height: var(--ebajra-space-md);
+  background-color: rgb(var(--ebajra-on-accent));
+  transform: scale(0);
+  transition: transform var(--ebajra-duration-fast) var(--ebajra-ease-out);
+}
+
+.ebajra-checkbox input[type='checkbox']::before {
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+
+.ebajra-radio input[type='radio']::before {
+  border-radius: var(--ebajra-radius-pill);
+}
+
+.ebajra-checkbox input[type='checkbox']:checked,
+.ebajra-radio input[type='radio']:checked {
+  border-color: rgb(var(--ebajra-accent));
+  background-color: rgb(var(--ebajra-accent));
+}
+
+.ebajra-checkbox input[type='checkbox']:checked::before,
+.ebajra-radio input[type='radio']:checked::before {
+  transform: scale(1);
+}
+
+.ebajra-checkbox input[type='checkbox']:disabled,
+.ebajra-radio input[type='radio']:disabled {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: rgb(var(--ebajra-surface-contrast));
+  cursor: not-allowed;
+}
+
+/**
+ * A locked pre-selected option — a mandatory consent box disabled after
+ * submit, a fixed variant radio — has to still read as CHECKED.
+ *
+ * Two changes make it. The fill moves off --ebajra-alpha-subtle, which left
+ * the checked box (rgb 165) and the disabled-unchecked box (surface-contrast,
+ * rgb 191) about 1.3:1 apart — two similar greys. And the mark takes the
+ * SURFACE colour rather than --ebajra-on-accent: on-accent is the label colour
+ * for the accent fill, and this box is not filled with the accent. Surface is
+ * by construction the far end from text, so a 0.62 tint of text always
+ * contrasts with it — 5.3:1 on a light scheme, 7.1:1 on a dark one, where a
+ * white tick on the old fill was 2.5:1.
+ */
+.ebajra-checkbox input[type='checkbox']:disabled:checked,
+.ebajra-radio input[type='radio']:disabled:checked {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+}
+
+.ebajra-checkbox input[type='checkbox']:disabled:checked::before,
+.ebajra-radio input[type='radio']:disabled:checked::before {
+  background-color: rgb(var(--ebajra-surface));
+}
+
+/** Dims the label with its control — muted, not subtle, because this is a
+    glyph the customer still has to read. :has() is the only way to reach the
+    wrapper from the input's state without inventing a modifier class; where it
+    is unsupported the native disabled control still reads as disabled. */
+.ebajra-checkbox:has(input:disabled),
+.ebajra-radio:has(input:disabled) {
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  cursor: not-allowed;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. DISPLAY
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.ebajra-badge {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--ebajra-space-2xs);
+  padding-block: var(--ebajra-space-3xs);
+  padding-inline: var(--ebajra-space-sm);
+  border: var(--ebajra-border-w) solid transparent;
+  border-radius: var(--ebajra-radius-badge);
+  background-color: rgba(var(--ebajra-text), var(--ebajra-alpha-hover-wash));
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-xs);
+  font-weight: var(--ebajra-font-weight-bold);
+  line-height: var(--ebajra-leading-snug);
+  letter-spacing: var(--ebajra-tracking-wide);
+  white-space: nowrap;
+}
+
+/**
+ * Dawn's sprites carry a viewBox and no width/height, so an unsized inline SVG
+ * falls back to the replaced-element default — around 150px, which is not a
+ * badge. This rule is what stops that.
+ *
+ * One step down from the control icon scale: a badge is a label, and its icon
+ * should read as punctuation, not as a second focal point.
+ */
+.ebajra-badge svg {
+  display: block;
+  flex: 0 0 auto;
+  width: var(--ebajra-icon-sm);
+  height: var(--ebajra-icon-sm);
+  stroke-width: var(--ebajra-icon-stroke);
+}
+
+.ebajra-badge--solid {
+  border-color: rgb(var(--ebajra-accent));
+  background-color: rgb(var(--ebajra-accent));
+  color: rgb(var(--ebajra-on-accent));
+}
+
+.ebajra-badge--outline {
+  border-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  background-color: transparent;
+}
+
+.ebajra-badge--sm {
+  padding-inline: var(--ebajra-space-xs);
+  font-size: var(--ebajra-text-size-2xs);
+  letter-spacing: var(--ebajra-tracking-normal);
+}
+
+/**
+ * Aspect-ratio box. Reserving the ratio before the image loads is what stops
+ * the page from reflowing under the reader mid-scroll.
+ */
+.ebajra-media {
+  --ebajra-media-ratio: 1;
+
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: var(--ebajra-media-ratio);
+  border-radius: var(--ebajra-radius-media);
+  background-color: rgb(var(--ebajra-surface-contrast));
+}
+
+.ebajra-media > img,
+.ebajra-media > svg,
+.ebajra-media > video,
+.ebajra-media > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+
+/**
+ * Loading placeholder. The shimmer is a band of the text colour travelling
+ * across a fainter wash of the same colour, so it is legible on a light and a
+ * dark scheme alike — a fixed pale grey is invisible on one of them.
+ *
+ * Mark it aria-hidden and expose the real loading state on the region.
+ */
+.ebajra-skeleton {
+  display: block;
+  min-height: var(--ebajra-text-size-md);
+  border-radius: var(--ebajra-radius-input);
+  background-color: rgba(var(--ebajra-text), var(--ebajra-alpha-border));
+  background-image: linear-gradient(
+    90deg,
+    rgba(var(--ebajra-text), 0) 0%,
+    rgba(var(--ebajra-text), var(--ebajra-alpha-border)) 50%,
+    rgba(var(--ebajra-text), 0) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  animation: ebajra-skeleton-shimmer calc(var(--ebajra-duration-slow) * 3) var(--ebajra-ease) infinite;
+}
+
+@keyframes ebajra-skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ── Typography utilities ────────────────────────────────────────────── */
+
+/**
+ * DISPLAY TYPE. Four fluid sizes, all set TIGHT.
+ *
+ * The size tokens are clamp()s, so one class replaces a breakpoint pair and
+ * never lands on an awkward intermediate value between the two. They are the
+ * only tokens in the system that contain a viewport unit, and nothing here
+ * adds another.
+ *
+ * Negative tracking is not a flourish. At display sizes the space between
+ * letterforms is already generous, and closing it reads as built rather than
+ * airy — one half of the brand's typographic split, whose opposite end is
+ * .ebajra-eyebrow below.
+ *
+ * These set SIZE, not level. Pick the heading tag from the page outline and
+ * the class from the visual weight; the two are independent decisions.
+ */
+.ebajra-display--sm,
+.ebajra-display--md,
+.ebajra-display--lg,
+.ebajra-display--xl {
+  margin: 0;
+  color: rgb(var(--ebajra-text));
+  font-family: var(--ebajra-font-heading);
+  font-weight: var(--ebajra-font-weight-heading);
+  line-height: var(--ebajra-leading-tight);
+  letter-spacing: var(--ebajra-tracking-display);
+  text-wrap: balance;
+}
+
+.ebajra-display--sm {
+  font-size: var(--ebajra-display-sm);
+}
+
+.ebajra-display--md {
+  font-size: var(--ebajra-display-md);
+}
+
+.ebajra-display--lg {
+  font-size: var(--ebajra-display-lg);
+}
+
+.ebajra-display--xl {
+  font-size: var(--ebajra-display-xl);
+}
+
+/**
+ * THE EYEBROW — the small uppercase label above a heading: SINCE 1905, NEW
+ * ARRIVALS, EDITION OF 50.
+ *
+ * Uppercase at default tracking looks like shouting. At
+ * --ebajra-tracking-eyebrow (0.18em) it looks struck into metal, which is the
+ * point of the treatment and the reason the token is in `em`: the proportion
+ * is what carries the effect, so it has to scale with the type.
+ *
+ * text-transform is a VISUAL transform. Write the source text in ordinary
+ * sentence case — assistive technology reads what is in the DOM, and some
+ * screen readers spell an all-caps source string out letter by letter.
+ */
+.ebajra-eyebrow {
+  display: block;
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-xs);
+  font-weight: var(--ebajra-font-weight-bold);
+  line-height: var(--ebajra-leading-snug);
+  letter-spacing: var(--ebajra-tracking-eyebrow);
+  text-transform: uppercase;
+}
+
+/**
+ * THE BRAND HAIRLINE. --ebajra-rule-gold is one of the few tokens that does
+ * NOT move with the colour scheme: the gold is the same gold on a white
+ * section and on a dark green one, which is what makes it read as a mark
+ * rather than as a border.
+ *
+ * This is gold used the way it should be — as a metal, not an ink. #BA8843 is
+ * 3.14:1 on white, which fails AA for body text and is entirely fine for a
+ * rule, an icon, a fill or large display type. Read docs/ui-discipline.md
+ * § The brand palette before reaching for it as a text colour.
+ *
+ * Spacing is deliberately not set: inside .ebajra-stack or .ebajra-prose the
+ * surrounding rhythm already owns it.
+ */
+.ebajra-rule-gold {
+  border: 0;
+  border-block-start: var(--ebajra-rule-gold);
+}
+
+/**
+ * Long-form typography. Capped at --ebajra-measure because past roughly 75
+ * characters the eye loses the line return on the way back.
+ *
+ * The owl selector again, for the same reason as .ebajra-stack: it does not
+ * impose a display value on the container, and merchant-authored rich text
+ * arrives as arbitrary sibling elements.
+ *
+ * Heading SIZES are deliberately not set — those come from the merchant's type
+ * scale in the Theme Editor, and overriding them here would take that control
+ * away. Only family, colour, rhythm and measure belong to us.
+ */
+.ebajra-prose {
+  max-width: var(--ebajra-measure);
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-default));
+  font-family: var(--ebajra-font-body);
+  font-size: var(--ebajra-text-size-md);
+  line-height: var(--ebajra-leading-relaxed);
+}
+
+.ebajra-prose > * {
+  margin-block: 0;
+}
+
+.ebajra-prose > * + * {
+  margin-block-start: var(--ebajra-space-lg);
+}
+
+.ebajra-prose > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-block-start: var(--ebajra-space-md);
+}
+
+.ebajra-prose > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: var(--ebajra-space-2xl);
+}
+
+.ebajra-prose :is(h1, h2, h3, h4, h5, h6) {
+  color: rgb(var(--ebajra-text));
+  font-family: var(--ebajra-font-heading);
+  font-weight: var(--ebajra-font-weight-heading);
+  line-height: var(--ebajra-leading-tight);
+  letter-spacing: var(--ebajra-tracking-tight);
+}
+
+.ebajra-prose a {
+  color: rgb(var(--ebajra-link));
+  text-decoration: underline;
+  text-decoration-thickness: var(--ebajra-border-w);
+  text-underline-offset: var(--ebajra-space-3xs);
+}
+
+.ebajra-prose a:hover {
+  text-decoration-thickness: var(--ebajra-border-w-thick);
+}
+
+.ebajra-prose :is(ul, ol) {
+  padding-inline-start: var(--ebajra-space-2xl);
+}
+
+.ebajra-prose li + li {
+  margin-block-start: var(--ebajra-space-sm);
+}
+
+.ebajra-prose blockquote {
+  border-inline-start: var(--ebajra-border-w-thick) solid rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+  padding-inline-start: var(--ebajra-space-lg);
+  color: rgba(var(--ebajra-text), var(--ebajra-alpha-muted));
+}
+
+.ebajra-prose :is(img, video) {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ebajra-radius-media);
+}
+
+.ebajra-prose hr {
+  border: 0;
+  border-block-start: var(--ebajra-border);
+}
+
+.ebajra-prose :is(code, pre) {
+  font-family: monospace;
+  font-size: var(--ebajra-text-size-sm);
+}
+
+.ebajra-prose pre {
+  padding: var(--ebajra-space-lg);
+  overflow-x: auto;
+  border-radius: var(--ebajra-radius-surface);
+  background-color: rgb(var(--ebajra-surface-contrast));
+}
+
+/** Body copy steps up at Dawn's first real breakpoint, matching the theme. */
+@media screen and (min-width: 750px) {
+  .ebajra-prose {
+    font-size: var(--ebajra-text-size-lg);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. REDUCED MOTION
+   ══════════════════════════════════════════════════════════════════════════
+
+   Zeroed at the token, not at the component.
+
+   Custom properties are substituted at computed-value time on the element
+   where they are declared, so redefining the duration tokens on :root here
+   re-resolves --ebajra-transition and every `var(--ebajra-duration-*)` in this
+   file at once. No component has to remember the media query, and none can
+   forget it. This works because layout/theme.liquid links this stylesheet
+   immediately after the {% style %} block that renders the token layer, so
+   these declarations win on source order at equal specificity.
+
+   Transitions collapse to instant STATE CHANGES rather than disappearing:
+   hover, focus and checked still look different, they just stop travelling.
+   The two infinite animations are switched off outright, since a looping
+   animation has no end state to settle into.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ebajra-duration-instant: 0ms;
+    --ebajra-duration-fast: 0ms;
+    --ebajra-duration-base: 0ms;
+    --ebajra-duration-slow: 0ms;
+    --ebajra-transition: var(--ebajra-duration-instant) var(--ebajra-ease);
+  }
+
+  .ebajra-skeleton {
+    animation: none;
+  }
+
+  .ebajra-button--loading::after,
+  .ebajra-icon-button--loading::after {
+    animation: none;
+  }
+
+  .ebajra-card--interactive:hover {
+    transform: none;
+  }
+}

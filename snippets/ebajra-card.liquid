@@ -1,0 +1,250 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Card primitive
+  ══════════════════════════════════════════════════════════════════════════
+
+  A media-over-content block: optional image, optional badge, heading, body
+  copy, optional footer slot. Optionally the whole thing is one link target.
+
+  ──────────────────────────────────────────────────────────────────────────
+  THE LINKING PROBLEM, AND WHY THIS SNIPPET SOLVES IT THE WAY IT DOES
+  ──────────────────────────────────────────────────────────────────────────
+  The obvious implementation of "the whole card is clickable" is to wrap the
+  card in an anchor. That is wrong as soon as the card contains anything else
+  interactive — an add-to-cart button in the footer, a quick-view control, a
+  second link in the body.
+
+  Nesting interactive content inside an anchor is invalid HTML. Browsers do
+  not reject it; they recover from it, and each recovers differently. The
+  costs are real and they land on keyboard and screen-reader users:
+
+    - the accessible name of the outer link becomes the entire text content
+      of the card, so a screen reader announces the heading, the body copy,
+      the price and the button label as one enormous link name;
+    - the inner control may or may not receive focus depending on the
+      recovery path the parser took, so tab order stops being predictable;
+    - activating the inner control can activate the outer link as well.
+
+  The fix is the STRETCHED LINK. One real anchor is placed on the heading —
+  the text that actually names the destination, which is what a link's
+  accessible name should be — and .ebajra-card--interactive gives that anchor
+  a transparent pseudo-element overlay covering the whole card. Pointer users
+  get the large target. Assistive technology gets one correctly-named link.
+  Nothing is nested. Footer controls sit above the overlay on their own
+  stacking context and stay independently clickable and focusable.
+
+  The one genuine cost: text inside the card can no longer be selected with
+  the mouse, because the overlay swallows the drag. That is the accepted
+  trade for a whole-card target, and it is why cards holding text a customer
+  might want to copy should be passed `interactive: false` and given an
+  ordinary link.
+
+  THE NO-HEADING CASE. A stretched link needs a heading to anchor to. When
+  `href` is given without a `title` there is no such text, so the snippet
+  falls back to wrapping the entire card in one anchor — but ONLY when
+  `footer` is empty, because an empty footer is the checkable condition under
+  which no other interactive content can exist. With a footer present and no
+  title the card renders unlinked rather than emitting invalid markup: a card
+  that is less clickable than intended is a visual defect, and a card that
+  traps a keyboard user is a barrier.
+
+  ──────────────────────────────────────────────────────────────────────────
+  ESCAPING POLICY — the boundary is deliberate and worth knowing
+  ──────────────────────────────────────────────────────────────────────────
+  STRINGS are escaped: title, badge, image_alt, class, href. They are values.
+  SLOTS are emitted raw: footer only. It is a markup slot whose whole purpose
+  is to carry buttons, prices and forms, so the caller owns its safety.
+  `text` is a STRING, not a slot, and is escaped. Long-form rich content
+  belongs in .ebajra-prose, not in a card.
+
+  ──────────────────────────────────────────────────────────────────────────
+  PARAMETERS   ({% render %} is an isolated scope: nothing is inherited from
+                the caller, so every value must be passed explicitly.)
+
+                AND IT IS FILTER-FREE. A render tag's arguments are scanned as
+                `name: <fragment>` pairs, and a fragment stops at the first
+                `|`. So `text: product.description | strip_html` passes the RAW
+                description and silently drops the filter, then reads the tail
+                of the chain as further arguments. Shopify's own parser
+                (@shopify/liquid-html-parser, the one behind `shopify theme
+                check`) rejects the tag outright. Filter into a variable with
+                {%- assign -%} first, then pass the variable.
+  ──────────────────────────────────────────────────────────────────────────
+  href          {String}  Destination. Presence makes the card a link target
+                          via the stretched-link pattern described above.
+  title         {String}  Heading text. Escaped. Carries the link when href
+                          is set, so it should name the destination.
+  text          {String}  Body copy. Escaped.
+  image         {Object}  A Shopify image object. Rendered through
+                          ebajra-media, which owns the srcset ladder, the lazy
+                          loading and the intrinsic dimensions that keep the
+                          card from shifting the page as it loads.
+  image_alt     {String}  Overrides the image object's own alt. Pass an empty
+                          string when the title already conveys the meaning —
+                          which on a linked card it usually does, and a
+                          duplicate announcement is noise.
+  ratio         {Number}  Media aspect ratio, width divided by height.
+                          Default 1. "adapt" uses the image's own ratio.
+  sizes         {String}  srcset sizes for the media. Default "100vw", which
+                          over-fetches in any grid; pass a real value.
+  loading       {String}  Passed through to the media. "lazy" (default) or
+                          "eager". Eager only for a card that is above the
+                          fold on first paint.
+  badge         {String}  Short status text. Escaped. Rendered as
+                          .ebajra-badge, over the media when there is media
+                          and above the title when there is not.
+  footer        {String}  Raw markup slot, emitted last. Buttons and prices
+                          live here. Sits above the stretched-link overlay.
+  interactive   {Boolean} Forces the hover and overlay treatment on a card
+                          with no href. Pass false to opt a linked card out
+                          of the overlay and keep its text selectable.
+  heading_level {String}  h2, h3 or h4. Default h3. Allowlisted, because an
+                          unvalidated value would be emitted as a tag name.
+                          Pick the level that keeps the page outline correct:
+                          a card inside a section led by h2 wants h3.
+  class         {String}  Extra class names, e.g. ebajra-card--flush.
+
+  USAGE
+  -----
+  {%- assign card_text = product.description | strip_html | truncatewords: 20 -%}
+
+  {% render 'ebajra-card',
+     href: product.url,
+     title: product.title,
+     text: card_text,
+     image: product.featured_image,
+     image_alt: '',
+     ratio: 1,
+     badge: product.type,
+     heading_level: 'h3' %}
+
+  CSS CONTRACT (owned by the primitives stylesheet, not by this snippet)
+  ---------------------------------------------------------------------
+  .ebajra-card                            position relative (the overlay's
+                                          containing block).
+  .ebajra-card--interactive
+    .ebajra-card__title a::after          content ''; position absolute;
+                                          inset 0; z-index var(--ebajra-z-raised).
+  .ebajra-card__footer                    position relative; z-index one step
+                                          above the overlay, so its controls
+                                          stay reachable.
+  .ebajra-card__media .ebajra-badge       absolutely positioned over the media,
+                                          and deliberately NOT z-indexed, so it
+                                          stays under the overlay instead of
+                                          becoming a dead spot in the target.
+  .ebajra-card__title a, a.ebajra-card    colour and text-decoration reset.
+                                          Nothing else in the theme styles a
+                                          bare anchor, so without it the title
+                                          is UA blue and underlined.
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- liquid
+  # ── Heading level ────────────────────────────────────────────────────────
+  # Allowlisted rather than interpolated. This value ends up between angle
+  # brackets as a tag name, so anything that is not one of three known strings
+  # is replaced instead of trusted.
+  assign heading_tag = heading_level | default: 'h3' | downcase
+  assign allowed_headings = 'h2,h3,h4' | split: ','
+  unless allowed_headings contains heading_tag
+    assign heading_tag = 'h3'
+  endunless
+
+  # ── Link strategy ────────────────────────────────────────────────────────
+  # Three outcomes, decided once here so the markup below stays readable:
+  #
+  #   stretched  href and title    anchor on the heading, overlay on the card
+  #   wrapped    href, no title,   the card element IS the anchor; safe only
+  #              no footer         because an empty footer is the condition
+  #                                under which nothing else is interactive
+  #   plain      everything else   no link at all
+  assign is_linked = false
+  if href != blank
+    assign is_linked = true
+  endif
+
+  assign wrap_whole_card = false
+  if is_linked and title == blank and footer == blank
+    assign wrap_whole_card = true
+  endif
+
+  assign stretch_title_link = false
+  if is_linked and title != blank
+    assign stretch_title_link = true
+  endif
+
+  # The hover-and-overlay treatment. `interactive` is honoured when given —
+  # including `interactive: false` on a linked card, which keeps the link but
+  # drops the overlay and so restores text selection.
+  #
+  # The modifier stays on a wrapped card too, even though that card needs no
+  # overlay. It is not double-applied: the overlay rule is keyed to
+  # .ebajra-card__title a::after, and a wrapped card has no title link for it
+  # to match. Dropping the modifier would therefore buy nothing and would cost
+  # the hover treatment on the one card that is entirely a link target.
+  assign show_interactive = is_linked
+  if interactive != null
+    assign show_interactive = interactive
+  endif
+-%}
+
+{%- capture card_classes -%}
+  ebajra-card
+  {%- if show_interactive %} ebajra-card--interactive{% endif -%}
+  {%- if class != blank %} {{ class | escape }}{% endif -%}
+{%- endcapture -%}
+
+{%- capture card_badge -%}
+  {%- if badge != blank -%}
+    <span class="ebajra-badge ebajra-badge--solid">{{ badge | escape }}</span>
+  {%- endif -%}
+{%- endcapture -%}
+
+{%- capture card_inner -%}
+  {%- if image != blank -%}
+    <div class="ebajra-card__media">
+      {%- render 'ebajra-media', image: image, ratio: ratio, sizes: sizes, alt: image_alt, loading: loading -%}
+      {{ card_badge }}
+    </div>
+  {%- endif -%}
+
+  <div class="ebajra-card__body">
+    {%- if image == blank -%}
+      {{ card_badge }}
+    {%- endif -%}
+
+    {%- if title != blank -%}
+      <{{ heading_tag }} class="ebajra-card__title">
+        {%- if stretch_title_link -%}
+          <a class="ebajra-focusable" href="{{ href | escape }}">{{ title | escape }}</a>
+        {%- else -%}
+          {{- title | escape -}}
+        {%- endif -%}
+      </{{ heading_tag }}>
+    {%- endif -%}
+
+    {%- if text != blank -%}
+      <p class="ebajra-card__text">{{ text | escape }}</p>
+    {%- endif -%}
+  </div>
+
+  {%- comment -%}
+    Rendered outside .ebajra-card__body so the stylesheet can lift it above
+    the stretched-link overlay without also lifting the body copy, which
+    would put the overlay behind the text it is meant to cover.
+  {%- endcomment -%}
+  {%- if footer != blank -%}
+    <div class="ebajra-card__footer">{{ footer }}</div>
+  {%- endif -%}
+{%- endcapture -%}
+
+{%- comment -%}
+  card_classes is already safe: it is a literal joined with an escaped
+  `class`, so it is emitted as-is. Escaping the composed string a second time
+  would turn any ampersand inside a caller's class name into an entity.
+{%- endcomment -%}
+{%- if wrap_whole_card -%}
+  <a class="{{ card_classes | strip }} ebajra-focusable" href="{{ href | escape }}">{{ card_inner }}</a>
+{%- else -%}
+  <div class="{{ card_classes | strip }}">{{ card_inner }}</div>
+{%- endif -%}

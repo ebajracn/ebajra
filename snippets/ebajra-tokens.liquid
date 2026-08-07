@@ -1,0 +1,346 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Design Token Layer
+  ══════════════════════════════════════════════════════════════════════════
+
+  The single source of truth for every visual decision in this theme.
+
+  WHERE THE VALUES COME FROM
+  --------------------------
+  Nothing here is invented. Every token resolves, transitively, to either:
+    (a) a Shopify theme setting the merchant controls in the Theme Editor, or
+    (b) a scale measured from the theme's actual, existing usage.
+
+  That distinction is the whole point. A token that hardcodes `#1a1a1a` is a
+  pixel the merchant can no longer change. A token that reads
+  `rgb(var(--color-background))` moves when they move their brand.
+
+  ══════════════════════════════════════════════════════════════════════════
+  TWO RULES THAT ARE EASY TO GET WRONG — READ BEFORE EDITING
+  ══════════════════════════════════════════════════════════════════════════
+
+  1. COLOUR TOKENS ARE EMITTED PER SCHEME, NOT ONCE ON :root.
+
+     A custom property's `var()` references are substituted at computed-value
+     time ON THE ELEMENT WHERE THE PROPERTY IS DECLARED. Descendants inherit
+     the already-substituted result.
+
+     So this is a BUG:
+
+         :root { --ebajra-text: var(--color-foreground); }   /* ✗ */
+
+     `--ebajra-text` computes once against :root's scheme and freezes. A
+     section wrapped in `.color-scheme-3` would still get the root scheme's
+     colour, silently, with no error anywhere.
+
+     Correct: re-declare the alias inside every `.color-<id>` block, exactly
+     as Dawn does for its own `--color-*` set. That is what the loop below
+     does. If you add a colour token, it goes IN THE LOOP.
+
+     Non-colour tokens (space, type, radius, motion) are scheme-independent
+     and belong in the single `:root` block — putting them in the loop would
+     emit them N times for no benefit.
+
+  2. COLOURS STAY AS RAW "R,G,B" TRIPLETS.
+
+     Dawn emits `--color-foreground: 18,18,18` — a triplet, not a colour —
+     so that consumers can compose alpha at the point of use:
+
+         color: rgba(var(--color-foreground), 0.75);
+
+     Our aliases preserve that convention. `--ebajra-text` is a TRIPLET.
+     Always wrap it: `rgb(var(--ebajra-text))` or `rgba(var(--ebajra-text), a)`.
+     Writing `color: var(--ebajra-text)` produces `color: 18,18,18`, which is
+     invalid, gets dropped, and inherits instead — a bug that looks like a
+     specificity problem and wastes an afternoon.
+
+  ══════════════════════════════════════════════════════════════════════════
+  NAMING: EVERY TOKEN IS `--ebajra-*` PREFIXED. NO EXCEPTIONS.
+  ══════════════════════════════════════════════════════════════════════════
+
+  Dawn already defines 200+ custom properties. Three of them are live traps:
+
+    --font-size      component-rating.css holds a UNITLESS number here and
+    --letter-spacing computes `calc(var(--font-size) * 1rem)`. Declaring
+                     either at :root with a length silently breaks star
+                     ratings — the calc yields garbage, no error is raised.
+
+    --corner-radius  component-complementary-products.css:110 REFERENCES this
+                     but nothing defines it, so that declaration is currently
+                     invalid and dropped. Define it and the dead rule silently
+                     ACTIVATES, changing rendering in a way that looks
+                     unrelated to your change.
+
+  Same hazard for --color-button-label, --color-secondary-button-label,
+  --color-soldout-badge, --color-soldout-badge-label (template-giftcard.css).
+
+  The prefix makes all of this a non-issue. Keep it.
+
+  ══════════════════════════════════════════════════════════════════════════
+  USAGE — rendered from inside the {% style %} block in layout/theme.liquid,
+  AFTER Dawn's own scheme loop so our aliases can reference its output:
+
+      {% render 'ebajra-tokens' %}
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- comment -%}
+  Dawn writes html { font-size: 62.5% }, so 1rem = 10px throughout this theme.
+  Every rem value below is therefore "value x 10 = pixels".
+{%- endcomment -%}
+
+{%- comment -%}
+  ─────────────────────────────────────────────────────────────────────────
+  SEMANTIC COLOUR — emitted once per colour scheme (see rule 1 above).
+  Values are TRIPLETS. Wrap in rgb()/rgba() at the point of use.
+  ─────────────────────────────────────────────────────────────────────────
+{%- endcomment -%}
+{%- for scheme in settings.color_schemes -%}
+  {%- if forloop.first -%}:root,{%- endif -%}
+  .color-{{ scheme.id }} { /* Surfaces — what things sit ON. */ --ebajra-surface: var(--color-background);
+  --ebajra-surface-contrast: var(--color-background-contrast);
+
+  /* Content — what sits on surfaces. */ --ebajra-text: var(--color-foreground);
+
+  /* Action — the merchant's primary call-to-action colour. */ --ebajra-accent: var(--color-button); --ebajra-on-accent:
+  var(--color-button-text); --ebajra-accent-secondary: var(--color-secondary-button); --ebajra-on-accent-secondary:
+  var(--color-secondary-button-text);
+
+  /* Link — inherits the secondary button label per Dawn's scheme model. */ --ebajra-link: var(--color-link);
+
+  /* Depth — the scheme's shadow colour, used by the elevation ramp. */ --ebajra-shadow: var(--color-shadow);
+
+  /* Status. Dawn has no scheme setting for these, so they are derived from the scheme's own foreground rather than
+  hardcoded to a red/green that would clash with the merchant's palette. Intent is carried by ICON AND TEXT, never by
+  colour alone — colour alone fails WCAG 1.4.1 (Use of Colour) and is invisible to the ~4% of users with a colour
+  deficiency. */ --ebajra-status: var(--color-foreground);
+
+  /* ── COMPOSITES ─────────────────────────────────────────────────────── These are shorthand VALUES, not raw colours,
+  so it is tempting to park them on :root with the other "constants". That would be a bug, and it is a bug that hides:
+  each one contains a var() pointing at a colour token above, and per rule 1 at the top of this file, that reference is
+  substituted on the DECLARING element. Declared once on :root, they would bake in the first scheme's colours and then
+  quietly ignore every section set to a different scheme — a card inside a dark-green section would draw a light-scheme
+  border and cast a light-scheme shadow.
+
+  The test for "does this belong in the loop?" is purely mechanical: if the value contains a var() naming a colour
+  token, it goes in the loop. The numeric inputs it also references (--ebajra-border-w, --ebajra-alpha-border,
+  --ebajra-focus-ring-w) are scheme-independent and are inherited from the :root block below — resolving them here is
+  correct, because substitution reads the computed value on THIS element, and this element inherits them. */
+  --ebajra-border: var(--ebajra-border-w) solid rgba(var(--ebajra-text), var(--ebajra-alpha-border));
+  --ebajra-border-strong: var(--ebajra-border-w) solid rgba(var(--ebajra-text), var(--ebajra-alpha-border-strong));
+
+  /* Elevation, tinted with the SCHEME's shadow colour rather than black. Dawn's hover-lift effects hardcode
+  rgba(0,0,0,…), so on a dark section they cast a black shadow onto a near-black surface: invisible.
+
+  Two layers — a tight contact shadow plus a soft ambient one — read as real depth. A single large blur reads as a grey
+  smudge. */ --ebajra-elevation-0: none; --ebajra-elevation-1: 0 0.1rem 0.2rem rgba(var(--ebajra-shadow), 0.08), 0
+  0.2rem 0.6rem rgba(var(--ebajra-shadow), 0.06); --ebajra-elevation-2: 0 0.2rem 0.4rem rgba(var(--ebajra-shadow), 0.1),
+  0 0.4rem 1.2rem rgba(var(--ebajra-shadow), 0.08); --ebajra-elevation-3: 0 0.4rem 0.8rem rgba(var(--ebajra-shadow),
+  0.12), 0 1.2rem 2.4rem rgba(var(--ebajra-shadow), 0.1); --ebajra-elevation-4: 0 0.8rem 1.6rem
+  rgba(var(--ebajra-shadow), 0.14), 0 2.4rem 4.8rem rgba(var(--ebajra-shadow), 0.12);
+
+  /* The focus ring. Two layers on purpose: the inner ring takes the SURFACE colour and the outer ring the TEXT colour,
+  so the indicator stays visible on a light and a dark scheme alike. A single-colour ring disappears against one of them
+  — which is precisely why it must be re-substituted per scheme rather than frozen here. */ --ebajra-focus-ring: 0 0 0
+  var(--ebajra-focus-ring-offset) rgb(var(--ebajra-surface)), 0 0 0 calc(var(--ebajra-focus-ring-offset) +
+  var(--ebajra-focus-ring-w)) rgba(var(--ebajra-text), 0.75); }
+{%- endfor -%}
+
+:root { /* ═══════════════════════════════════════════════════════════════════════ ALPHA RAMP — how strongly content
+reads against its surface. ═══════════════════════════════════════════════════════════════════════ These are opacity
+NUMBERS (scheme-independent), applied to the colour triplets above.
+
+The floor is not arbitrary. Composited against a white surface, black text at alpha `a` yields these contrast ratios:
+
+a = 1.00 → 21.0 : 1 a = 0.75 → 9.7 : 1 ← body default a = 0.62 → 6.0 : 1 ← muted floor, still passes AA (4.5:1) a = 0.50
+→ 4.0 : 1 ← FAILS AA for body text; large text only a = 0.38 → 2.5 : 1 ← decorative / non-text only
+
+So: never take body copy below --ebajra-alpha-muted. Below that the text is legally inaccessible, and on a dark scheme
+it degrades further. */ --ebajra-alpha-strong: 1; --ebajra-alpha-default: 0.75; --ebajra-alpha-muted: 0.62;
+--ebajra-alpha-subtle: 0.38; /* non-text only: rules, dividers, disabled marks */ --ebajra-alpha-border: 0.15;
+--ebajra-alpha-border-strong: 0.35; --ebajra-alpha-scrim: 0.55; /* modal/drawer backdrop */ --ebajra-alpha-hover-wash:
+0.06; /* the faint tint on hover of a bare control */ --ebajra-alpha-press-wash: 0.12;
+
+/* ═══════════════════════════════════════════════════════════════════════ SPACE — measured from the theme, not imposed.
+═══════════════════════════════════════════════════════════════════════ Because 1rem = 10px here, the familiar 8-point
+scale (0.8/1.6/2.4rem) would be actively wrong: it does not contain 1rem, 1.5rem, 2rem or 3rem, which are the four
+most-used values in the theme (160/139/113/66 uses).
+
+This is a base-10 half-step scale with a sub-1rem micro-tier, which is what the codebase already speaks. Adopting it
+means new code matches old code by default instead of drifting one pixel at a time. */ --ebajra-space-3xs: 0.2rem; /*
+2px — hairline offsets */ --ebajra-space-2xs: 0.4rem; /* 4px */ --ebajra-space-xs: 0.6rem; /* 6px */ --ebajra-space-sm:
+0.8rem; /* 8px */ --ebajra-space-md: 1rem; /* 10px — the workhorse (160 uses) */ --ebajra-space-lg: 1.5rem; /* 15px —
+second most used (139) */ --ebajra-space-xl: 2rem; /* 20px (113) */ --ebajra-space-2xl: 3rem; /* 30px (66) */
+--ebajra-space-3xl: 4rem; /* 40px (54) */ --ebajra-space-4xl: 5rem; /* 50px (57) */ --ebajra-space-5xl: 7rem; /* 70px */
+
+/* ═══════════════════════════════════════════════════════════════════════ TYPE
+═══════════════════════════════════════════════════════════════════════ Families/weights come from the merchant's font
+pickers. Sizes come from measured usage: 1.4rem is the single most common size in the theme (40 uses) yet had no name
+and no token — it is the de-facto "small body".
+
+NOTE the names: --ebajra-text-size-*, NOT --font-size. See the naming warning at the top of this file. */
+--ebajra-font-body: var(--font-body-family); --ebajra-font-heading: var(--font-heading-family);
+--ebajra-font-weight-body: var(--font-body-weight); --ebajra-font-weight-bold: var(--font-body-weight-bold);
+--ebajra-font-weight-heading: var(--font-heading-weight);
+
+--ebajra-text-size-2xs: 1.1rem; /* 11px — legal, fine print */ --ebajra-text-size-xs: 1.2rem; /* 12px — captions, meta
+(22 uses) */ --ebajra-text-size-sm: 1.4rem; /* 14px — small body (40 uses, the most common) */ --ebajra-text-size-md:
+1.5rem; /* 15px — body / control label */ --ebajra-text-size-lg: 1.6rem; /* 16px — body at desktop (20 uses) */
+--ebajra-text-size-xl: 1.8rem; /* 18px — lead paragraph */
+
+/* Line height. Body copy needs room to breathe; headings need it removed, because at display sizes the same ratio looks
+like a gap. */ --ebajra-leading-tight: 1.1; --ebajra-leading-snug: 1.3; --ebajra-leading-normal: 1.5;
+--ebajra-leading-relaxed: 1.7;
+
+/* ── Tracking ──────────────────────────────────────────────────────── In `em`, not `rem`. Tracking is a proportion of
+the letterform, so it must scale with the type. Dawn's fixed 0.06rem is imperceptible on a 62px display heading and
+gappy on 11px legal copy — the same physical gap doing two different jobs badly. Every value here is relative.
+
+The brand's typographic signature is the SPLIT between the two ends: · display type sets TIGHT (negative) — large
+letterforms already carry enough space between them, and closing it up reads as confident and built rather than airy. ·
+small uppercase labels set VERY WIDE — this is the "eyebrow" treatment (SINCE 1905, OYSTER PERPETUAL) that reads as
+engraved. Uppercase at default tracking looks like shouting; uppercase at 0.18em looks struck into metal. */
+--ebajra-tracking-display: -0.02em; --ebajra-tracking-tight: -0.01em; --ebajra-tracking-normal: 0;
+--ebajra-tracking-wide: 0.04em; --ebajra-tracking-eyebrow: 0.18em;
+
+/* ── Display scale ─────────────────────────────────────────────────── Fluid, via clamp(): min at 320px, preferred
+scaling with the viewport, max at the wide end. One declaration replaces a breakpoint pair per size, and it never lands
+on an awkward intermediate value between them.
+
+The `vw` middle term is what makes it fluid; the min/max are what stop it becoming unreadable at either extreme. Note
+these are the ONLY places in the system where a viewport unit is allowed — see docs/ui-discipline.md. */
+--ebajra-display-sm: clamp(2.4rem, 1.9rem + 2.5vw, 3.4rem); --ebajra-display-md: clamp(3rem, 2.1rem + 4.5vw, 4.8rem);
+--ebajra-display-lg: clamp(3.8rem, 2.4rem + 7vw, 6.6rem); --ebajra-display-xl: clamp(4.6rem, 2.6rem + 10vw, 9.2rem);
+
+/* Measure. Line length is the most-ignored readability control: past ~75 characters the eye loses the line return. `ch`
+is the correct unit — it scales with the font, unlike a rem width. */ --ebajra-measure: 68ch; --ebajra-measure-narrow:
+46ch;
+
+/* ═══════════════════════════════════════════════════════════════════════ RADIUS — merchant-controlled, from the Theme
+Editor's corner settings. ═══════════════════════════════════════════════════════════════════════ */
+--ebajra-radius-control: var(--buttons-radius, 0); --ebajra-radius-input: var(--inputs-radius, 0);
+--ebajra-radius-surface: var(--text-boxes-radius, 0); --ebajra-radius-media: var(--media-radius, 0);
+--ebajra-radius-badge: var(--badge-corner-radius, 0); --ebajra-radius-popup: var(--popup-corner-radius, 0); /*
+Full-round, for pills and circular icon buttons. A large length beats 50%/100%, which distorts into an ellipse on
+non-square elements. */ --ebajra-radius-pill: 999rem;
+
+/* ═══════════════════════════════════════════════════════════════════════ CONTROL GEOMETRY — the fix for buttons and
+inputs not lining up. ═══════════════════════════════════════════════════════════════════════ Dawn hardcodes the button
+box (min-width 12rem, min-height 4.5rem, padding 0 3rem) and gives inputs a separate, unrelated geometry. The two
+therefore cannot be aligned in a row — a visible defect on every search bar and quantity control in the theme.
+
+One shared height token fixes it for every control at once.
+
+4.4rem = 44px = the WCAG 2.1 AA "Enhanced" target size, and also Apple's and Google's minimum recommended touch target.
+Every interactive control inherits it, so accessible hit area is the DEFAULT rather than something you remember to add.
+--ebajra-control-h-sm (36px) is below that bar and is reserved for controls that sit inside an already-large target. */
+--ebajra-control-h: 4.4rem; --ebajra-control-h-sm: 3.6rem; --ebajra-control-h-lg: 5.2rem; --ebajra-control-pad-x:
+var(--ebajra-space-2xl); --ebajra-control-pad-x-sm: var(--ebajra-space-lg); --ebajra-control-gap:
+var(--ebajra-space-sm); --ebajra-control-min-w: 12rem;
+
+/* Icons. 733 icon usages across 61 of the theme's 94 Liquid files, almost all hardcoding their own width/height. This
+is the widest single surface in the theme. */ --ebajra-icon-sm: 1.2rem; --ebajra-icon-md: 1.6rem; --ebajra-icon-lg:
+2rem; --ebajra-icon-xl: 2.4rem; --ebajra-icon-stroke: 0.1rem;
+
+/* ═══════════════════════════════════════════════════════════════════════ BORDERS
+═══════════════════════════════════════════════════════════════════════ */ --ebajra-border-w: 0.1rem;
+--ebajra-border-w-thick: 0.2rem; /* The `--ebajra-border` / `--ebajra-border-strong` SHORTHANDS are emitted in the
+colour-scheme loop above, not here — they carry a colour, so they are scheme-dependent. Only the widths are constants.
+*/
+
+/* ═══════════════════════════════════════════════════════════════════════ FOCUS — one ring, defined once.
+═══════════════════════════════════════════════════════════════════════ Dawn defines --focused-base-box-shadow in
+base.css:13 and then ignores it: the same literal is copy-pasted at 28 sites across 9 files, while the token itself is
+used 4 times. Changing the focus style today means editing 28 places and missing some.
+
+These two are the ring's GEOMETRY and are scheme-independent. The ring itself — `--ebajra-focus-ring` — is emitted in
+the scheme loop above, because it composites the surface and text colours. */ --ebajra-focus-ring-w: 0.3rem;
+--ebajra-focus-ring-offset: 0.2rem;
+
+/* ═══════════════════════════════════════════════════════════════════════ MOTION — reuses Dawn's duration scale so new
+and old animation agree. ═══════════════════════════════════════════════════════════════════════ Every consumer must
+respect prefers-reduced-motion. The primitives stylesheet zeroes these tokens under that query, which disables motion
+globally in one place instead of per-component. */ --ebajra-duration-instant: 0ms; --ebajra-duration-fast:
+var(--duration-short, 100ms); --ebajra-duration-base: var(--duration-default, 200ms); --ebajra-duration-slow:
+var(--duration-long, 500ms);
+
+/* A slight overshoot-free ease-out: motion should decelerate into place. Linear motion reads as mechanical; ease-in
+reads as sluggish. */ --ebajra-ease: cubic-bezier(0.29, 0.63, 0.44, 1); --ebajra-ease-out: cubic-bezier(0.16, 1, 0.3,
+1); --ebajra-transition: var(--ebajra-duration-base) var(--ebajra-ease);
+
+/* ═══════════════════════════════════════════════════════════════════════ LAYERING — a named scale, so z-index is never
+guessed. ═══════════════════════════════════════════════════════════════════════ Unnamed z-index is how you end up with
+`z-index: 99999`. Values are spaced by 10 so something can always be slotted between two layers without renumbering the
+scale. */ --ebajra-z-base: 0; --ebajra-z-raised: 10; --ebajra-z-sticky: 20; --ebajra-z-header: 30; --ebajra-z-dropdown:
+40; --ebajra-z-scrim: 50; --ebajra-z-drawer: 60; --ebajra-z-modal: 70; --ebajra-z-toast: 80; --ebajra-z-tooltip: 90;
+
+/* ═══════════════════════════════════════════════════════════════════════ LAYOUT
+═══════════════════════════════════════════════════════════════════════ Page width is merchant-controlled. Gutters step
+up at Dawn's real breakpoints (750px / 990px), set in the primitives stylesheet. */ --ebajra-page-max: var(--page-width,
+120rem); --ebajra-gutter: var(--ebajra-space-lg);
+
+/* ═══════════════════════════════════════════════════════════════════════ BRAND CONSTANTS — scheme-INDEPENDENT, unlike
+everything in the loop above. ═══════════════════════════════════════════════════════════════════════ The colour tokens
+at the top of this file change with the section's colour scheme, which is what you want for text and surfaces. These do
+not. They are the fixed marks of the brand: the gold hairline stays the same gold on a white section and on a green one.
+
+Emitted as TRIPLETS, same convention as everything else. They come from the "eBajra brand" group in the Theme Editor
+(config/settings_schema.json), so they remain merchant-controlled rather than hardcoded here.
+
+── Measured contrast, so nobody has to guess ── gold #BA8843 on white 3.14:1 ✗ AA body ✓ AA large (3:1) gold #BA8843 on
+green 4.30:1 ✗ AA body ✓ AA large black on gold 6.68:1 ✓ AA body green #1C3329 on white 13.50:1 ✓ AAA green #1C3329 on
+cream 11.70:1 ✓ AAA cream #F5EEE8 on green 11.70:1 ✓ AAA
+
+Gold is a METAL, not an ink. Use it for rules, borders, icons, fills and large display type. The project has accepted
+the body-text exposure deliberately — see docs/ui-discipline.md § Brand palette. */ --ebajra-brand-gold:
+{{ settings.ebajra_brand_gold.red | default: 186 }},{{ settings.ebajra_brand_gold.green | default: 136 }},
+{{- settings.ebajra_brand_gold.blue | default: 67 -}}
+; --ebajra-brand-green: {{ settings.ebajra_brand_green.red | default: 28 }},
+{{- settings.ebajra_brand_green.green | default: 51 -}}
+,{{ settings.ebajra_brand_green.blue | default: 41 }}; --ebajra-brand-cream:
+{{ settings.ebajra_brand_cream.red | default: 245 }},{{ settings.ebajra_brand_cream.green | default: 238 }},
+{{- settings.ebajra_brand_cream.blue | default: 232 -}}
+;
+
+/* The signature hairline. One token so it is identical everywhere. */ --ebajra-rule-gold: var(--ebajra-border-w) solid
+rgb(var(--ebajra-brand-gold));
+
+/* ═══════════════════════════════════════════════════════════════════════ REVEAL — scroll-entrance motion, driven by
+the merchant's intensity setting ═══════════════════════════════════════════════════════════════════════ Consumed by
+assets/ebajra-motion.css and assets/ebajra-motion.js.
+
+Travel distance is small on purpose. Long travel reads as a slideshow; short travel reads as the page settling into
+place. Restraint is the difference between expensive and busy. */
+{%- liquid
+  assign intensity = settings.ebajra_motion_intensity | default: 'standard'
+  case intensity
+    when 'subtle'
+      assign reveal_distance = '1.2rem'
+      assign reveal_duration = '0.5s'
+      assign reveal_scale = '0.98'
+    when 'expressive'
+      assign reveal_distance = '4.8rem'
+      assign reveal_duration = '0.95s'
+      assign reveal_scale = '0.92'
+    else
+      assign reveal_distance = '2.4rem'
+      assign reveal_duration = '0.7s'
+      assign reveal_scale = '0.96'
+  endcase
+-%}
+--ebajra-reveal-distance: {{ reveal_distance }}; --ebajra-reveal-duration: {{ reveal_duration }}; --ebajra-reveal-scale:
+{{ reveal_scale }}; }
+
+{%- comment -%}
+  ─────────────────────────────────────────────────────────────────────────
+  Gutter steps. These live here rather than in the stylesheet because they
+  are token VALUES, and keeping every value in one file is the point.
+
+  The breakpoints are Dawn's measured ones (750px: 195 uses, 990px: 61 uses).
+  Do not introduce a third value without updating CANONICAL_BREAKPOINTS in
+  scripts/follow-audit.mjs, which will otherwise fail the build.
+  ─────────────────────────────────────────────────────────────────────────
+{%- endcomment -%}
+@media screen and (min-width: 750px) { :root { --ebajra-gutter: var(--ebajra-space-4xl); } }
+
+@media screen and (min-width: 990px) { :root { --ebajra-gutter: var(--ebajra-space-5xl); } }

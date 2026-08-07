@@ -49,6 +49,36 @@
       }, { once: true });
     </script>
 
+    {%- comment -%}
+      eBajra motion bootstrap. MUST be inline and MUST run before first paint,
+      so it cannot be moved into a deferred asset.
+
+      Entrance animations need their targets to start invisible, and the hidden
+      state is gated on `html.ebajra-motion` (see assets/ebajra-motion.css).
+      Gating it on a JS-only class is what makes a JavaScript failure degrade to
+      a plain visible page instead of a permanently blank one.
+
+      The watchdog is the second half of that guarantee: if the motion script
+      never reports ready — blocked by an extension, 404, thrown on an old
+      engine — the class is stripped and the content appears. A storefront must
+      never be able to hide its own products.
+
+      Under prefers-reduced-motion we never add the class at all, so those users
+      get fully static content with no work done and nothing to undo.
+    {%- endcomment -%}
+    <script>
+      (function () {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var root = document.documentElement;
+        root.classList.add('ebajra-motion');
+        window.setTimeout(function () {
+          if (!window.__ebajraMotionReady) root.classList.remove('ebajra-motion');
+        }, 2500);
+      })();
+    </script>
+
+    <script src="{{ 'vendor-motion-lenis.min.js' | asset_url }}" defer="defer"></script>
+    <script src="{{ 'ebajra-motion.js' | asset_url }}" defer="defer"></script>
     <script src="{{ 'constants.js' | asset_url }}" defer="defer"></script>
     <script src="{{ 'pubsub.js' | asset_url }}" defer="defer"></script>
     <script src="{{ 'global.js' | asset_url }}" defer="defer"></script>
@@ -276,9 +306,29 @@
           font-size: 1.6rem;
         }
       }
+
+      {%- comment -%}
+        eBajra design tokens. Rendered LAST inside this {% style %} block, after
+        Dawn's colour-scheme loop, so our semantic aliases are emitted alongside
+        the --color-* triplets they reference and resolve per scheme.
+
+        This is inline (not a stylesheet link) because the tokens are generated
+        from Liquid `settings` — the merchant's Theme Editor choices — which a
+        static .css asset cannot read. It also makes them render-blocking-free
+        and available before any component stylesheet parses.
+
+        See snippets/ebajra-tokens.liquid and docs/ui-discipline.md.
+      {%- endcomment -%}
+      {% render 'ebajra-tokens' %}
     {% endstyle %}
 
     {{ 'base.css' | asset_url | stylesheet_tag }}
+    {%- comment -%}
+      eBajra primitives — loaded after base.css so our layer wins any selector
+      tie with upstream Dawn. Every value in it resolves to a token above.
+    {%- endcomment -%}
+    {{ 'ebajra-primitives.css' | asset_url | stylesheet_tag }}
+    {{ 'ebajra-motion.css' | asset_url | stylesheet_tag }}
     <link rel="stylesheet" href="{{ 'component-cart-items.css' | asset_url }}" media="print" onload="this.media='all'">
 
     {%- if settings.cart_type == 'drawer' -%}

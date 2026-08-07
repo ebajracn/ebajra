@@ -1,0 +1,38 @@
+{
+  "name": "ebajra-storefront",
+  "version": "1.0.0",
+  "private": true,
+  "description": "eBajra Shopify storefront theme. Server-rendered Liquid on Shopify infrastructure. No custom backend.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "scripts": {
+    "dev": "shopify theme dev",
+    "dev:hot": "shopify theme dev --live-reload hot-reload",
+    "dev:open": "shopify theme dev --open",
+    "lint:liquid": "shopify theme check",
+    "lint:format": "prettier --check \"**/*.{liquid,css,js,mjs,ts,json,md}\"",
+    "lint:fix": "prettier --write \"**/*.{liquid,css,js,mjs,ts,json,md}\"",
+    "lint:green": "node scripts/lint-green.mjs",
+    "lint:green:rebaseline": "node scripts/lint-green.mjs --update-baseline",
+    "follow:audit": "node scripts/follow-audit.mjs",
+    "follow:audit:json": "node scripts/follow-audit.mjs --json",
+    "build:vendor": "node scripts/build-vendor.mjs",
+    "build:vendor:check": "node scripts/build-vendor.mjs --check",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report",
+    "verify": "npm run lint:green && npm run follow:audit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@shopify/cli": "^3.86.0",
+    "@shopify/prettier-plugin-liquid": "^1.9.3",
+    "lenis": "^1.3.26",
+    "motion": "^13.0.0",
+    "prettier": "^3.6.2"
+  },
+  "prettier": "./.prettierrc.json"
+}

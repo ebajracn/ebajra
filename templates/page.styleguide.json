@@ -1,0 +1,14 @@
+{
+  "sections": {
+    "styleguide": {
+      "type": "ebajra-styleguide",
+      "settings": {
+        "color_scheme": "scheme-1",
+        "show_scheme_matrix": true,
+        "padding_top": 36,
+        "padding_bottom": 36
+      }
+    }
+  },
+  "order": ["styleguide"]
+}

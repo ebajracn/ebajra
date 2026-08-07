@@ -1,0 +1,413 @@
+{%- comment -%}
+  ══════════════════════════════════════════════════════════════════════════
+  eBajra — Field primitive
+  ══════════════════════════════════════════════════════════════════════════
+
+  One labelled form control: label, optional hint, the control itself,
+  optional error. Text, email, password, tel, number, search, textarea and
+  select all render through this snippet.
+
+  It renders NO form element. Forms on this store are Shopify's — customer
+  login, address, contact, newsletter and comment forms are all opened by a
+  Liquid {% form %} tag, which supplies the action, the method and the CSRF
+  token. This snippet is designed to sit inside one of those.
+
+  ──────────────────────────────────────────────────────────────────────────
+  WHY A PRIMITIVE AT ALL: THE FOUR WIRES
+  ──────────────────────────────────────────────────────────────────────────
+  A form field is four elements that must be tied together by ID. Get any one
+  wire wrong and the field still looks perfect and is still broken for anyone
+  not using their eyes. Every wire is made here, once, so it cannot be
+  forgotten at a call site.
+
+  WIRE 1 — LABEL TO CONTROL.
+    The label carries `for` and the control carries the matching `id`. This
+    is what makes a screen reader announce the field's purpose on focus, and
+    it is also what makes clicking the label focus the control, which enlarges
+    the hit target for everyone. A placeholder is not a label: it disappears
+    the moment the user types, taking the field's meaning with it, and it is
+    not exposed as a name by every combination of browser and screen reader.
+    `label` is therefore required, and the placeholder is separate.
+
+  WIRE 2 — CONTROL TO HINT AND ERROR, via aria-describedby.
+
+    aria-describedby takes a SPACE-SEPARATED LIST OF ID REFERENCES, and it is
+    the only wire in this snippet that is composed rather than fixed. That is
+    where the bugs are, so it is composed explicitly below rather than being
+    interpolated inline. Four things matter:
+
+      a) It is a LIST. The single most common mistake in this pattern is
+         overwriting the hint's reference with the error's, so a field that
+         had helpful guidance loses it exactly when the user most needs it —
+         at the moment they got it wrong. Both IDs are present when both
+         elements are present.
+
+      b) ORDER IS ANNOUNCEMENT ORDER. Assistive technology reads the
+         referenced elements in the order listed, not in DOM order. Hint comes
+         first, then error: "what this field wants" before "what went wrong
+         with what you gave it" is the sequence that lets someone fix the
+         input in one pass.
+
+      c) EVERY ID MUST RESOLVE. A reference to an element that was not
+         rendered is not an error a browser reports; the reference is simply
+         dropped, silently. So each ID is added only inside the same condition
+         that renders its element, and both derive from the same `id`
+         parameter so they cannot drift apart.
+
+      d) IT IS OMITTED ENTIRELY when there is neither hint nor error.
+         An empty aria-describedby="" is not equivalent to no attribute.
+
+  WIRE 3 — INVALIDITY, via aria-invalid plus role="alert".
+
+    Two mechanisms, because they cover two different moments and neither
+    covers both:
+
+      aria-invalid="true" is STATE. It is announced whenever the user visits
+      the field — on focus, on review, on a second pass through the form. It
+      is set only when there is an error, never as aria-invalid="false", so
+      the accessibility tree carries no claim it does not need to make.
+
+      role="alert" is an EVENT. It is an assertive live region: it announces
+      when its content is inserted or changed. That is exactly right for an
+      error injected by client-side validation after the page is up. It is
+      NOT reliable for an error that is already present at page load, because
+      most screen readers do not announce live regions that exist when the
+      region is first parsed. On a Shopify form the errors arrive on a server
+      round trip, so they ARE present at load — which is precisely why the
+      aria-describedby wire is not optional. The two together cover both the
+      re-rendered page and the live-validated one.
+
+  WIRE 4 — REQUIREDNESS.
+
+    The native `required` attribute is the load-bearing part. It maps to
+    aria-required in the accessibility tree, so a screen reader announces the
+    field as required in ITS OWN LANGUAGE, with no translation string needed
+    from us, and it enables the browser's own constraint validation.
+
+    The visible indicator is a "*" character. It is a SHAPE, not a colour,
+    which is the point: WCAG 1.4.1 forbids using colour as the only means of
+    conveying information, and a red label conveys nothing to the roughly one
+    in twelve men with a colour vision deficiency, nor in a high-contrast
+    mode, nor on a monochrome printout. The stylesheet may colour it; the
+    meaning does not depend on that.
+
+    The asterisk is aria-hidden. This is deliberate and not an oversight: the
+    `required` attribute already conveys the state, so exposing the glyph too
+    would announce requiredness twice, once as "star". Redundant announcement
+    is a real cost in a long form.
+
+  NOT HANDLED HERE: checkbox and radio. Their label sits after the control,
+  their indicator is a styled pseudo-element rather than a border, and a radio
+  group needs a fieldset and legend rather than a label. Forcing them through
+  this template would produce the wrong markup. They are .ebajra-checkbox and
+  .ebajra-radio.
+
+  ──────────────────────────────────────────────────────────────────────────
+  PARAMETERS   ({% render %} is an isolated scope: nothing is inherited from
+                the caller, so every value must be passed explicitly.)
+  ──────────────────────────────────────────────────────────────────────────
+  id           {String}  REQUIRED. Must be unique in the document and a valid
+                         HTML id token. Everything is wired from it: the
+                         label's `for`, the hint's id, the error's id. Renders
+                         nothing if blank, because a field with no id is a
+                         field with no label as far as assistive tech is
+                         concerned, and shipping a silent broken control is
+                         worse than shipping nothing.
+  name         {String}  REQUIRED. The submitted parameter name, e.g.
+                         contact[email] for a Shopify contact form. Escaped.
+  label        {String}  REQUIRED. Visible label text. Escaped.
+  type         {String}  text (default), email, password, tel, number,
+                         search, textarea, select. Allowlisted — an unknown
+                         value falls back to text rather than being emitted.
+  value        {String}  Current value. On a Shopify form that failed
+                         validation this is how the customer's input survives
+                         the round trip; without it they retype the form.
+  placeholder  {String}  Example input. Never a substitute for the label. On
+                         a select this becomes the text of the empty leading
+                         option. Worth passing on a required select so the
+                         option that the constraint needs also says something.
+  required     {Boolean} Emits the required attribute and the indicator. On a
+                         select it also forces the empty leading option, with
+                         or without a placeholder — see WIRE 4 and the comment
+                         at the option itself.
+  disabled     {Boolean} Emits the disabled attribute. Note that a disabled
+                         control is skipped by keyboard navigation and its
+                         value is NOT submitted. If the value must still post,
+                         or the user needs to be able to read it with a
+                         screen reader, readonly is the correct attribute.
+  autocomplete {String}  e.g. email, tel, given-name, address-line1. Worth
+                         passing on every field that maps to a known purpose:
+                         it is WCAG 2.1 SC 1.3.5, and it is the difference
+                         between a checkout someone can complete with one tap
+                         and one they must type by hand.
+  hint         {String}  Guidance shown under the label. Escaped.
+  error        {String}  Validation message. Its presence is what switches
+                         the field into its invalid state. Escaped.
+  options      {Array}   For type select. Either objects with .value and
+                         .label, or plain strings used as both.
+  rows         {Number}  For type textarea. Default 4.
+  class        {String}  Extra class names for the wrapper.
+
+  USAGE
+  -----
+  {% form 'contact' %}
+    {% render 'ebajra-field',
+       id: 'ContactForm-email',
+       name: 'contact[email]',
+       label: 'Email',
+       type: 'email',
+       autocomplete: 'email',
+       required: true,
+       value: form.email,
+       error: form.errors.messages.email %}
+  {% endform %}
+
+  CSS CONTRACT (owned by the primitives stylesheet, not by this snippet)
+  ---------------------------------------------------------------------
+  .ebajra-field__control    the box around the control; also carries
+                            .ebajra-select on a select, which reserves inline
+                            space for the chevron and draws it as ::after.
+                            The chevron is therefore NOT in this markup.
+  .ebajra-field__input      min-block-size var(--ebajra-control-h).
+  .ebajra-field--invalid    the invalid treatment; must pair the tint with a
+                            weight or border change, never tint alone.
+  .ebajra-field__label
+    span[aria-hidden]       the required indicator. Spacing belongs here, not
+                            in the markup, so the glyph can be inset without
+                            a stray text node appearing in the label's
+                            accessible name.
+  ══════════════════════════════════════════════════════════════════════════
+{%- endcomment -%}
+
+{%- liquid
+  assign field_id = id | strip
+
+  # ── Control type ─────────────────────────────────────────────────────────
+  # Allowlisted. `type` is emitted into an attribute, and an unrecognised
+  # value would be treated by the HTML parser as type="text" anyway — but
+  # silently, so a typo would ship as a working-looking field of the wrong
+  # kind. Falling back explicitly makes the same recovery visible in the code.
+  assign field_type = type | default: 'text' | downcase
+  assign input_types = 'text,email,password,tel,number,search' | split: ','
+  assign is_textarea = false
+  assign is_select = false
+
+  if field_type == 'textarea'
+    assign is_textarea = true
+  elsif field_type == 'select'
+    assign is_select = true
+  else
+    unless input_types contains field_type
+      assign field_type = 'text'
+    endunless
+  endif
+
+  assign textarea_rows = rows | default: 4 | times: 1
+  if textarea_rows < 1
+    assign textarea_rows = 4
+  endif
+
+  # ── aria-describedby composition ─────────────────────────────────────────
+  # See WIRE 2 above. Both IDs are derived from `id`, so the reference and the
+  # element it points at can never disagree, and each is appended only inside
+  # the condition that also renders its element — a dangling IDREF fails
+  # silently, which is the failure mode this composition exists to prevent.
+  #
+  # Order is hint then error, because that is announcement order.
+  assign hint_id = field_id | append: '-hint'
+  assign error_id = field_id | append: '-error'
+  assign described_by = ''
+
+  if hint != blank
+    assign described_by = hint_id
+  endif
+
+  if error != blank
+    if described_by == blank
+      assign described_by = error_id
+    else
+      assign described_by = described_by | append: ' ' | append: error_id
+    endif
+  endif
+-%}
+
+{%- if field_id != blank and name != blank and label != blank -%}
+  <div
+    class="
+      ebajra-field
+      {%- if error != blank %} ebajra-field--invalid{% endif -%}
+      {%- if disabled %} ebajra-field--disabled{% endif -%}
+      {%- if class != blank %} {{ class | escape }}{% endif -%}
+    "
+  >
+    <label class="ebajra-field__label" for="{{ field_id | escape }}">
+      {{- label | escape -}}
+      {%- if required -%}
+        <span aria-hidden="true">*</span>
+      {%- endif -%}
+    </label>
+
+    {%- comment -%}
+      The hint precedes the control in the DOM as well as in aria-describedby,
+      so a sighted user reads the constraint before they start typing rather
+      than after they have finished getting it wrong.
+    {%- endcomment -%}
+    {%- if hint != blank -%}
+      <p class="ebajra-field__hint" id="{{ hint_id | escape }}">{{ hint | escape }}</p>
+    {%- endif -%}
+
+    <div class="ebajra-field__control{% if is_select %} ebajra-select{% endif %}">
+      {%- if is_textarea -%}
+        {%- comment -%}
+          No whitespace inside the element: a textarea's content is its value,
+          so an indented newline here would post as a leading blank line and
+          would defeat any `required` check the server makes on it.
+        {%- endcomment -%}
+        <textarea
+          id="{{ field_id | escape }}"
+          class="ebajra-field__input ebajra-focusable"
+          name="{{ name | escape }}"
+          rows="{{ textarea_rows }}"
+          {% if placeholder != blank %}
+            placeholder="{{ placeholder | escape }}"
+          {% endif %}
+          {% if autocomplete != blank %}
+            autocomplete="{{ autocomplete | escape }}"
+          {% endif %}
+          {% if required %}
+            required
+          {% endif %}
+          {% if disabled %}
+            disabled
+          {% endif %}
+          {% if described_by != blank %}
+            aria-describedby="{{ described_by | escape }}"
+          {% endif %}
+          {% if error != blank %}
+            aria-invalid="true"
+          {% endif %}
+        >{{ value | escape }}</textarea>
+
+      {%- elsif is_select -%}
+        <select
+          id="{{ field_id | escape }}"
+          class="ebajra-field__input ebajra-focusable"
+          name="{{ name | escape }}"
+          {% if autocomplete != blank %}
+            autocomplete="{{ autocomplete | escape }}"
+          {% endif %}
+          {% if required %}
+            required
+          {% endif %}
+          {% if disabled %}
+            disabled
+          {% endif %}
+          {% if described_by != blank %}
+            aria-describedby="{{ described_by | escape }}"
+          {% endif %}
+          {% if error != blank %}
+            aria-invalid="true"
+          {% endif %}
+        >
+          {%- comment -%}
+            A required select needs an empty-valued option to be invalid
+            against, otherwise the first real option is pre-selected and the
+            constraint can never fail: checkValidity() returns true before the
+            customer has chosen anything, the browser never blocks submission,
+            and whatever happened to be first in the array posts as though they
+            had picked it. The field still shows the `*` and is still announced
+            as required — a constraint that looks enforced and is not.
+
+            So the option is emitted when there is a placeholder to put in it
+            OR when the field is required. A required select with no
+            placeholder gets a blank leading option, which is enough for the
+            constraint to fire.
+
+            It is disabled ONLY when the field is required — on an optional
+            select the user must be able to return to "nothing chosen".
+          {%- endcomment -%}
+          {%- if placeholder != blank or required -%}
+            <option
+              value=""
+              {% if value == blank %}
+                selected
+              {% endif %}
+              {% if required %}
+                disabled
+              {% endif %}
+            >
+              {{- placeholder | escape -}}
+            </option>
+          {%- endif -%}
+
+          {%- for option in options -%}
+            {%- liquid
+              # Accepts either {value:, label:} objects or plain strings. On a
+              # string, `option.value` is nil and `default` falls through to
+              # the string itself, so both shapes work without the caller
+              # having to normalise a settings array first.
+              assign option_value = option.value | default: option
+              assign option_label = option.label | default: option_value
+            -%}
+            <option
+              value="{{ option_value | escape }}"
+              {% if option_value == value %}
+                selected
+              {% endif %}
+            >
+              {{- option_label | escape -}}
+            </option>
+          {%- endfor -%}
+        </select>
+
+      {%- else -%}
+        <input
+          id="{{ field_id | escape }}"
+          class="ebajra-field__input ebajra-focusable"
+          type="{{ field_type }}"
+          name="{{ name | escape }}"
+          value="{{ value | escape }}"
+          {% if placeholder != blank %}
+            placeholder="{{ placeholder | escape }}"
+          {% endif %}
+          {% if autocomplete != blank %}
+            autocomplete="{{ autocomplete | escape }}"
+          {% endif %}
+          {% if required %}
+            required
+          {% endif %}
+          {% if disabled %}
+            disabled
+          {% endif %}
+          {% if described_by != blank %}
+            aria-describedby="{{ described_by | escape }}"
+          {% endif %}
+          {% if error != blank %}
+            aria-invalid="true"
+          {% endif %}
+        >
+      {%- endif -%}
+
+      {%- comment -%}
+        NO CHEVRON IS EMITTED HERE, deliberately.
+
+        .ebajra-select draws it as a ::after pseudo-element — two rotated
+        borders, so it needs no asset, inherits the text colour in every
+        scheme, and carries pointer-events: none so clicks still reach the
+        control beneath it. Emitting an SVG here as well would render two
+        arrows on every select in the store.
+
+        This is also the correct division: a chevron is decoration, it has no
+        accessible name and conveys nothing a combo box role does not already
+        convey, so it belongs to the stylesheet and not to the document.
+      {%- endcomment -%}
+    </div>
+
+    {%- if error != blank -%}
+      <p class="ebajra-field__error" id="{{ error_id | escape }}" role="alert">
+        <span class="ebajra-visually-hidden">{{ 'accessibility.error' | t }} </span>
+        {{- error | escape -}}
+      </p>
+    {%- endif -%}
+  </div>
+{%- endif -%}
